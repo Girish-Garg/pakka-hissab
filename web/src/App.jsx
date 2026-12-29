@@ -9,6 +9,7 @@ import LabourersPage from './pages/LabourersPage.jsx';
 import NewLabourerPage from './pages/NewLabourerPage.jsx';
 import PersonPage from './pages/PersonPage.jsx';
 import RemovePage from './pages/RemovePage.jsx';
+import RemoveEntryPage from './pages/RemoveEntryPage.jsx';
 import EntryPage from './pages/EntryPage.jsx';
 import SpeakPage from './pages/SpeakPage.jsx';
 import LoadingPage from './pages/LoadingPage.jsx';
@@ -27,6 +28,7 @@ export default function App() {
       <Route path="/new-labourer" element={<NewLabourerPage />} />
       <Route path="/new-entry" element={<EntryPage />} />
       <Route path="/entries/:id" element={<EntryPage />} />
+      <Route path="/entries/:id/remove" element={<RemoveEntryPage />} />
       <Route path="/speak" element={<SpeakPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

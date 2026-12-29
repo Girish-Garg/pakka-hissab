@@ -1,19 +1,20 @@
-// The day it happened: today, yesterday, or any day from the calendar up to today.
+// Pick a day: today, yesterday, or any day from the calendar up to today.
 
 import { useHisaab } from '../HisaabContext.jsx';
 import { dayBefore } from '../format.js';
 import Chip from './Chip.jsx';
 
-export default function DayPicker({ day, onChange }) {
+export default function DayPicker({ day, onChange, label }) {
   const { t } = useHisaab();
+  const name = label ?? t('when');
   const [today, yesterday] = [dayBefore(0), dayBefore(1)];
   return (
-    <div role="group" aria-label={t('when')} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={name} className="flex flex-wrap gap-2">
       <Chip chosen={day === today} onClick={() => onChange(today)}>{t('today')}</Chip>
       <Chip chosen={day === yesterday} onClick={() => onChange(yesterday)}>{t('yesterday')}</Chip>
       <input
         type="date"
-        aria-label={t('when')}
+        aria-label={name}
         max={today}
         value={day}
         onChange={(event) => onChange(event.target.value)}

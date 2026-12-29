@@ -8,7 +8,7 @@ export default function Chip({ chosen, onClick, icon, children }) {
       type="button"
       aria-pressed={chosen}
       onClick={onClick}
-      className={`press flex items-center justify-center gap-1.5 font-semibold ${icon ? 'h-21 flex-col rounded-[18px] text-[17px] low:h-19' : 'min-h-13.5 rounded-full px-4 low:min-h-12'} ${chosen ? 'bg-leaf text-white' : 'bg-chip'}`}
+      className={`press flex items-center justify-center font-semibold ${icon ? 'h-18.5 flex-col gap-1 rounded-[18px] text-[17px] low:h-16' : 'min-h-13.5 gap-1.5 rounded-full px-4 low:min-h-12'} ${chosen ? 'bg-leaf text-white' : 'bg-chip'}`}
     >
       {icon && <Icon name={icon} className="size-7.5" />}
       {children}

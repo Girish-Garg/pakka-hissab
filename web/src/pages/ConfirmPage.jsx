@@ -8,11 +8,9 @@ import { useLocation, useNavigate, useNavigationType, useParams } from 'react-ro
 import { confirmEntry } from 'shared/changes.js';
 import { useHisaab } from '../HisaabContext.jsx';
 import { useGoBack, useLeave } from '../useLeave.js';
-import { entryKind, entryValue } from '../format.js';
 import BigButton from '../components/BigButton.jsx';
-import Face from '../components/Face.jsx';
+import EntryDetails from '../components/EntryDetails.jsx';
 import GoBack from '../components/GoBack.jsx';
-import Icon from '../components/Icon.jsx';
 import LateLine from '../components/LateLine.jsx';
 import Layout from '../components/Layout.jsx';
 import SaveButton from '../components/SaveButton.jsx';
@@ -26,7 +24,7 @@ export default function ConfirmPage() {
 }
 
 function ConfirmCard({ position, list }) {
-  const { hisaab, t } = useHisaab();
+  const { t } = useHisaab();
   const navigate = useNavigate();
   const goBack = useGoBack();
   const { leaving, leave } = useLeave();
@@ -37,7 +35,6 @@ function ConfirmCard({ position, list }) {
 
   const hasMore = position < count;
   const showNext = (next) => (hasMore ? navigate(`/confirm/${next}`, { replace: true }) : goBack());
-  const person = hisaab.people.find((p) => p.name === entry.labourer);
 
   function later() {
     if (!leaving) leave('animate-fly-back', () => showNext(position + 1));
@@ -63,15 +60,9 @@ function ConfirmCard({ position, list }) {
       }
     >
       <p className="absolute top-4 right-5 text-soft">{position}/{count}</p>
-      <Face face={person?.face ?? 1} left={Boolean(person?.leftOn)} className="size-32 low:size-21 short:size-15" />
-      <h2 className="mt-3.5 text-[26px] font-bold wrap-anywhere low:mt-1.5">{entry.labourer}</h2>
-      <p className="mt-6 flex items-center gap-2 text-xl font-semibold text-leaf low:mt-2.5 short:mt-1">
-        <Icon name={entry.type} />
-        {entryKind(entry, t)}
-      </p>
-      <strong className="text-[clamp(40px,15vw,60px)] leading-tight short:text-[40px]">{entryValue(entry, t)}</strong>
-      {entry.note && <p className="text-soft wrap-anywhere">{entry.note}</p>}
-      <LateLine entry={entry} />
+      <EntryDetails entry={entry}>
+        <LateLine entry={entry} />
+      </EntryDetails>
     </Layout>
   );
 }

@@ -14,7 +14,7 @@ export default function HomeTop({ total, children }) {
       </header>
       <div className="px-5 pt-5.5 pb-2 short:pt-3">
         <p className="text-mint">{t('total')}</p>
-        <strong className="mt-2 block text-[clamp(40px,17vw,66px)] leading-none font-bold wide:text-[clamp(40px,6vw,66px)]">{total}</strong>
+        <div className="mt-2 text-[66px]">{total}</div>
         {children}
       </div>
     </>

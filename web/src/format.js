@@ -5,13 +5,16 @@ export function money(number) {
   return '₹' + number.toLocaleString('en-IN', { minimumFractionDigits: paise });
 }
 
+// Half days as he writes them in his register: "½ day", "1½ days".
 export function dayCount(days, t) {
-  return `${days} ${Number(days) === 1 ? t('day') : t('days')}`;
+  const whole = Math.floor(days);
+  const text = days - whole === 0.5 ? `${whole || ''}½` : days;
+  return `${text} ${days > 0 && days <= 1 ? t('day') : t('days')}`;
 }
 
-// "2 days" for work, "₹500" for everything else.
+// "2 days" for days off, "₹500" for everything else.
 export function entryValue(entry, t) {
-  return entry.type === 'work' ? dayCount(entry.days, t) : money(Number(entry.amount));
+  return entry.type === 'absent' ? dayCount(Number(entry.days), t) : money(Number(entry.amount));
 }
 
 // "Bill, Cash"

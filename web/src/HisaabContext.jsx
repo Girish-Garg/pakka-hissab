@@ -13,6 +13,7 @@ import { readPhone, writePhone, readLang, writeLang } from './phoneStore.js';
 import { WORDS } from './words.js';
 
 const TRY_AGAIN = 30_000; // milliseconds between tries while something is waiting
+const NEW_DAY = 60_000; // milliseconds between looks at the date. Wages are added when it changes.
 const GIVE_UP = 20_000; // a request on a broken connection can hang for minutes
 const DOUBLE_TAP = 700; // milliseconds. The same thing saved twice this fast is one tap by a shaky finger
 
@@ -21,6 +22,7 @@ export const useHisaab = () => useContext(HisaabContext);
 
 export function HisaabProvider({ children }) {
   const [phone, setPhone] = useState(readPhone); // what is on the screen, same as in localStorage
+  const [day, setDay] = useState(today); // the app can stay open overnight
   const [lang, setLang] = useState(readLang);
   const [saveError, setSaveError] = useState(null); // { error, reason }
   const [sendError, setSendError] = useState(null); // { error, detail }
@@ -34,8 +36,14 @@ export function HisaabProvider({ children }) {
   const hisaab = useMemo(() => {
     if (!phone.labourers) return null;
     const { labourers, entries } = withWaiting(phone);
-    return buildHisaab(labourers, entries, today());
-  }, [phone]);
+    return buildHisaab(labourers, entries, day);
+  }, [phone, day]);
+
+  // The hisaab as it would be after this change. Nothing is saved.
+  function tryOut(change) {
+    const { labourers, entries } = applyChange(withWaiting(phone), change);
+    return buildHisaab(labourers, entries, day);
+  }
 
   // Keeps the change on the phone and starts sending it. True means it is safe on the phone.
   function save(change) {
@@ -100,7 +108,11 @@ export function HisaabProvider({ children }) {
   }
 
   useEffect(() => {
-    const syncIfVisible = () => document.visibilityState === 'visible' && sync();
+    const syncIfVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      setDay(today());
+      sync();
+    };
     sync();
     window.addEventListener('online', sync);
     document.addEventListener('visibilitychange', syncIfVisible);
@@ -108,6 +120,11 @@ export function HisaabProvider({ children }) {
       window.removeEventListener('online', sync);
       document.removeEventListener('visibilitychange', syncIfVisible);
     };
+  }, []);
+
+  useEffect(() => {
+    const timer = setInterval(() => setDay(today()), NEW_DAY);
+    return () => clearInterval(timer);
   }, []);
 
   const somethingWaits = phone.waiting.length > 0;
@@ -133,6 +150,7 @@ export function HisaabProvider({ children }) {
     setLang,
     t,
     save,
+    tryOut,
     message: inWords(saveError),
     waiting: phone.waiting.filter((change) => !change.refused),
     refused: phone.waiting.filter((change) => change.refused),

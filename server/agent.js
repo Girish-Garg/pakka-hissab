@@ -3,7 +3,7 @@
 // It is given names and nothing else. It has no code that opens a file, sees a wage or a balance, or saves.
 
 import Anthropic from '@anthropic-ai/sdk';
-import { entryProblem, labourerProblem } from 'shared/hisaab.js';
+import { TYPES, entryProblem, labourerProblem } from 'shared/hisaab.js';
 import { clean } from 'shared/text.js';
 
 const MODEL = 'claude-sonnet-5-6';
@@ -13,10 +13,11 @@ const MAX_TOKENS = 4000; // a card needs about 200, but Claude's thinking is cou
 
 const RULES = `The owner of a small factory in India said something in Hindi about a labourer.
 Fill the one card that fits. He checks the card and saves it himself.
-- Work done, or money given: fill_entry_card
+- Money given, a day or half a day off, or extra wage: fill_entry_card
 - Someone new is joining: fill_new_labourer_card
 - Someone has left the job: fill_remove_card
 If none of these fits, for example if he asks to delete or change old entries, do not use a card. Just say so.
+The app adds the wage of every normal day by itself. So if he only says that someone worked, no card fits.
 
 The sentence comes from speech to text, so a name can be misspelled or in another script.
 For fill_entry_card and fill_remove_card, call get_labourer_names first and copy the name exactly from that list.
@@ -43,12 +44,12 @@ const TOOLS = [
   makeTool('fill_entry_card', 'Opens the entry card on his phone, filled in. Saves nothing.', {
     labourer: { ...TEXT, description: 'A name exactly as in get_labourer_names' },
     type: {
-      ...oneOf(['work', 'payment', 'advance', 'bill']),
-      description: 'work: days worked. payment: wages given. advance: money given before the work. bill: rent, recharge or anything else he paid for them.',
+      ...oneOf(TYPES),
+      description: 'payment: wages given. advance: money given before the work. bill: rent, recharge or anything else he paid for them. absent: did not come, or came for only half the day. extra: more wage for more work, such as overtime, that he owes them.',
     },
-    event_date: { ...TEXT, description: 'The day it happened, as YYYY-MM-DD. null if he did not say a day.' },
-    days: { ...NUMBER, description: 'Only for work. Half a day is 0.5.' },
-    amount: { ...NUMBER, description: 'Rupees. Only for payment, advance and bill.' },
+    event_date: { ...TEXT, description: 'The day it happened, as YYYY-MM-DD. For several days off, the first of them. null if he did not say a day.' },
+    days: { ...NUMBER, description: 'Only for absent: how many days off. One day is 1, half a day is 0.5.' },
+    amount: { ...NUMBER, description: 'Rupees. For everything except absent.' },
     mode: { ...oneOf(['cash', 'upi']), description: 'How he paid' },
     ...MORE,
   }),
@@ -68,11 +69,11 @@ const REASONS = {
   unknownLabourer: 'labourer is not one of the people who work there now. Copy a name from get_labourer_names, or use null.',
   eventDateWrong: 'event_date is not a real date written as YYYY-MM-DD.',
   eventDateFuture: 'event_date is in the future. He always talks about the past.',
-  typeWrong: 'type must be work, payment, advance, bill or null.',
+  typeWrong: `type must be ${TYPES.join(', ')} or null.`,
   daysWrong: 'days must be more than zero, or null.',
   amountWrong: 'amount must be more than zero, or null.',
-  workWithAmount: 'work has days and no amount. If he said both, fill the first and set more_than_one.',
-  moneyWithDays: 'Only work has days. If he said both, fill the first and set more_than_one.',
+  absentWithAmount: 'absent has days and no amount. If he said both, fill the first and set more_than_one.',
+  moneyWithDays: 'Only absent has days. If he said both, fill the first and set more_than_one.',
   nameTwice: 'Someone with this name is already there. If he did not say another name, use null.',
   wageWrong: 'wage must be more than zero, or null.',
 };
@@ -129,7 +130,7 @@ function runTool({ name, input }, today, names) {
 
   if (name === 'fill_new_labourer_card') {
     const fields = pick(input, ['labourer', 'wage']);
-    return checked(newLabourerCardProblem(fields, names.taken), { card: 'labourer', fields, dayNotSaid: false, moreThanOne });
+    return checked(newLabourerCardProblem(fields, today, names.taken), { card: 'labourer', fields, dayNotSaid: false, moreThanOne });
   }
 
   if (name === 'fill_remove_card') {
@@ -148,15 +149,16 @@ function checked(problem, card) {
 // hisaab.js wants every field, but a blank one is fine on a card.
 // So the two checks below put a right value in the blanks, only for the check.
 function entryCardProblem(fields, today, names) {
-  const type = fields.type || (fields.days ? 'work' : 'payment');
-  const needed = type === 'work' ? 'days' : 'amount';
+  const type = fields.type || (fields.days ? 'absent' : 'payment');
+  const needed = type === 'absent' ? 'days' : 'amount';
   const row = { ...fields, id: 'new', type, [needed]: fields[needed] || '1' };
-  const people = ['', ...names].map((name) => ({ name })); // '' is a blank name
+  // '' is a blank name. Their dates and entries are not known here. The phone checks those when he saves.
+  const people = ['', ...names].map((name) => ({ name, joinedOn: '', entries: [] }));
   return entryProblem(row, people, today);
 }
 
-function newLabourerCardProblem(fields, takenNames) {
-  const row = { labourer: fields.labourer || '?', wage_type: 'daily', wage: fields.wage || '1' };
+function newLabourerCardProblem(fields, today, takenNames) {
+  const row = { labourer: fields.labourer || '?', wage_type: 'daily', wage: fields.wage || '1', joined_on: today };
   return labourerProblem(row, takenNames);
 }
 

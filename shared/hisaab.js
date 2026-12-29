@@ -3,7 +3,8 @@
 // It gets rows, and gives back balances, entries to confirm, and bad rows.
 
 export const LATE_DAYS = 2; // written this many days late (or more) = confirm it
-const TYPES = ['work', 'payment', 'advance', 'bill'];
+export const GIVEN = ['payment', 'advance', 'bill']; // money he gave
+export const TYPES = [...GIVEN, 'absent', 'extra']; // a normal day of work is never written
 const FACES = 6; // pictures in web/public/faces
 
 export function buildHisaab(labourRows, entryRows, today) {
@@ -20,10 +21,11 @@ export function buildHisaab(labourRows, entryRows, today) {
     const idTwice = row.id && entryRows.filter((other) => other.id === row.id).length > 1;
     const reason = idTwice ? 'idTwice' : entryProblem(row, people, today);
     if (reason) bad.push({ file: 'data.csv', line: row.line, reason, text: `${row.labourer} ${row.event_date}` });
+    else if (row.removed) continue; // written by mistake. The row stays in the file, but it is not counted.
     else people.find((p) => p.name === row.labourer).entries.push(makeEntry(row));
   }
 
-  people.forEach(addBalance);
+  people.forEach((person) => addBalance(person, today));
   return {
     people,
     // Only what he owes. Money a labourer owes him is not subtracted here.
@@ -40,6 +42,7 @@ function makePerson(row) {
     name: row.labourer,
     face: face >= 1 && face <= FACES ? face : 1,
     wage: Number(row.wage),
+    joinedOn: row.joined_on,
     leftOn: row.left_on,
     entries: [],
   };
@@ -56,15 +59,26 @@ function makeEntry(row) {
   };
 }
 
-// Balance = days worked x daily wage, minus everything already given.
-function addBalance(person) {
-  person.days = sum(person.entries.map((e) => e.days));
-  person.earned = round(person.days * person.wage);
-  person.given = sum(person.entries.map((e) => e.amount));
+// Every day counts as worked from the day they joined, so only days off are written, like in his register.
+// Balance = (all days - days off) x daily wage + extra wage - everything already given.
+function addBalance(person, today) {
+  const written = (...types) => person.entries.filter((e) => types.includes(e.type));
+  person.absent = sum(written('absent').map((e) => Math.min(e.days, daysCounted(e.event_date, person, today))));
+  person.days = daysCounted(person.joinedOn, person, today) - person.absent;
+  person.wages = round(person.days * person.wage);
+  person.earned = round(person.wages + sum(written('extra').map((e) => e.amount)));
+  person.given = sum(written(...GIVEN).map((e) => e.amount));
   person.balance = round(person.earned - person.given);
   // Someone who left stays in use until the last payment is written down.
   person.active = !person.leftOn || person.balance !== 0;
   person.entries.sort((a, b) => b.event_date.localeCompare(a.event_date));
+}
+
+// How many days, from this date on, have a wage. Today is not over yet, so it is counted from tomorrow.
+// For someone who left, their last day is still counted, and nothing after it.
+function daysCounted(from, { leftOn }, today) {
+  const over = daysBetween(from, today);
+  return Math.max(0, leftOn ? Math.min(over, daysBetween(from, leftOn) + 1) : over);
 }
 
 // No written date first, then the most days late. In a tie, bills first.
@@ -93,6 +107,7 @@ export function labourerProblem(row, otherNames) {
   if (otherNames.includes(row.labourer)) return 'nameTwice';
   if (row.wage_type !== 'daily') return 'wageNotDaily';
   if (!isPositive(row.wage)) return 'wageWrong';
+  if (!isDate(row.joined_on)) return 'joinedOnWrong'; // wages are counted from this day
   if (row.left_on && !isDate(row.left_on)) return 'leftOnWrong';
   return null;
 }
@@ -100,7 +115,8 @@ export function labourerProblem(row, otherNames) {
 export function entryProblem(row, people, today) {
   if (row.tooManyCells) return 'tooManyCells';
   if (!row.id) return 'noId';
-  if (!people.some((p) => p.name === row.labourer)) return 'unknownLabourer';
+  const person = people.find((p) => p.name === row.labourer);
+  if (!person) return 'unknownLabourer';
   if (!isDate(row.event_date)) return 'eventDateWrong';
   if (row.event_date > today) return 'eventDateFuture';
   if (row.written_date && !isDate(row.written_date)) return 'writtenDateWrong';
@@ -108,14 +124,24 @@ export function entryProblem(row, people, today) {
   if (row.written_date && row.written_date < row.event_date) return 'writtenBeforeEvent';
   if (!TYPES.includes(row.type)) return 'typeWrong';
   if (row.confirmed && !isDate(row.confirmed)) return 'confirmedWrong';
-  if (row.type === 'work') {
+  if (row.removed && !isDate(row.removed)) return 'removedWrong';
+  if (row.type === 'absent') {
     if (!isPositive(row.days)) return 'daysWrong';
-    if (row.amount) return 'workWithAmount';
+    if (row.amount) return 'absentWithAmount';
+    if (row.event_date < person.joinedOn) return 'beforeJoining';
+    if (!row.removed && person.entries.some((other) => isSameAbsence(row, other))) return 'absentTwice';
   } else {
     if (!isPositive(row.amount)) return 'amountWrong';
     if (row.days) return 'moneyWithDays';
   }
   return null;
+}
+
+// Two different entries that take off the same day. Counting both would cut the wage twice.
+function isSameAbsence(a, b) {
+  if (b.type !== 'absent' || a.id === b.id) return false;
+  const gap = daysBetween(a.event_date, b.event_date);
+  return gap < Math.ceil(a.days) && -gap < Math.ceil(b.days); // half a day still takes up its date
 }
 
 // True only for a real day written as YYYY-MM-DD. 2026-02-30 is not a real day.

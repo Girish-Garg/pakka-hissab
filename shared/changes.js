@@ -6,7 +6,7 @@
 // key is the entry's id or the labourer's name. values uses the CSV column names.
 // data is { labourers: [rows], entries: [rows] }.
 
-import { buildHisaab, entryProblem, labourerProblem, keepOldValues } from './hisaab.js';
+import { GIVEN, buildHisaab, entryProblem, labourerProblem, keepOldValues } from './hisaab.js';
 import { clean, newId, today } from './text.js';
 
 const KEY_COLUMN = { entries: 'id', labourers: 'labourer' };
@@ -15,7 +15,7 @@ const KEY_COLUMN = { entries: 'id', labourers: 'labourer' };
 
 export function addEntry(card) {
   const id = newId();
-  return makeChange('entries', 'add', id, { id, ...entryValues(card), written_date: today(), confirmed: '' });
+  return makeChange('entries', 'add', id, { id, ...entryValues(card), written_date: today(), confirmed: '', removed: '' });
 }
 
 export function confirmEntry(entry) {
@@ -27,31 +27,36 @@ export function correctEntry(entry, card) {
   return makeChange('entries', 'edit', entry.id, { ...values, note: keepOldValues(entry, values), confirmed: today() });
 }
 
+// It was written by mistake. The row stays in data.csv with this date, but it is not counted any more.
+export function removeEntry(entry) {
+  return makeChange('entries', 'edit', entry.id, { removed: today() });
+}
+
 export function addLabourer(card) {
   const labourer = clean(card.labourer);
-  const values = { labourer, work: '', wage_type: 'daily', wage: clean(card.wage), joined_on: today(), face: clean(card.face), left_on: '' };
+  const values = { labourer, work: '', wage_type: 'daily', wage: clean(card.wage), joined_on: clean(card.joined_on), face: clean(card.face), left_on: '' };
   return makeChange('labourers', 'add', labourer, values);
 }
 
-// They left the job. Only the date is written. Their entries are not touched.
-export function removeLabourer(name) {
-  return makeChange('labourers', 'edit', name, { left_on: today() });
+// They left the job. Only their last day is written. Their entries are not touched.
+export function removeLabourer(name, lastDay) {
+  return makeChange('labourers', 'edit', name, { left_on: lastDay });
 }
 
 function makeChange(table, action, key, values) {
   return { id: newId(), table, action, key, values };
 }
 
-// Work has days, everything else has an amount.
+// A day off has days, everything else has an amount. Only money he gave is cash or UPI.
 function entryValues(card) {
-  const isWork = card.type === 'work';
+  const isAbsent = card.type === 'absent';
   return {
     labourer: clean(card.labourer),
     event_date: clean(card.event_date),
     type: clean(card.type),
-    days: isWork ? clean(card.days) : '',
-    amount: isWork ? '' : clean(card.amount),
-    mode: isWork ? '' : clean(card.mode),
+    days: isAbsent ? clean(card.days) : '',
+    amount: isAbsent ? '' : clean(card.amount),
+    mode: GIVEN.includes(card.type) ? clean(card.mode) : '',
     note: clean(card.note),
   };
 }

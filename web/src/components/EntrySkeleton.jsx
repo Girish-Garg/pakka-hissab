@@ -16,7 +16,10 @@ export default function EntrySkeleton({ words }) {
         ))}
       </div>
       <Skeleton className="mx-auto h-18 w-40 rounded-[18px] low:h-16" />
-      <Boxes count={4} className="h-21 rounded-[18px] low:h-19" />
+      <div className="flex flex-col gap-2">
+        <Boxes count={3} className="h-18.5 rounded-[18px] low:h-16" />
+        <Boxes count={2} className="h-18.5 rounded-[18px] low:h-16" />
+      </div>
       <Boxes count={3} className="h-13.5 rounded-full low:h-12" />
       <Boxes count={2} className="h-13.5 rounded-full low:h-12" />
     </>

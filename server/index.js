@@ -15,7 +15,7 @@ const PAGE = join(ROOT, 'web', 'dist'); // made by "npm start"
 
 const FILES = { entries: join(DATA_FOLDER, 'data.csv'), labourers: join(DATA_FOLDER, 'labour.csv') };
 const COLUMNS = {
-  entries: ['id', 'labourer', 'event_date', 'written_date', 'type', 'days', 'amount', 'mode', 'note', 'confirmed'],
+  entries: ['id', 'labourer', 'event_date', 'written_date', 'type', 'days', 'amount', 'mode', 'note', 'confirmed', 'removed'],
   labourers: ['labourer', 'work', 'wage_type', 'wage', 'joined_on', 'face', 'left_on'],
 };
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { money } from '../format.js';
 import { reducedMotion } from '../useLeave.js';
+import BigAmount from './BigAmount.jsx';
 
 const COUNT_TIME = 500;
 let lastTotal = 0; // outside the component, so it is still known when he comes back to this page
@@ -24,5 +25,9 @@ export default function CountUp({ amount }) {
     return () => cancelAnimationFrame(frame);
   }, [amount]);
 
-  return <span role="text" aria-label={money(amount)}>{money(shown)}</span>;
+  return (
+    <BigAmount text={money(amount)} largest={66}>
+      <span role="text" aria-label={money(amount)}>{money(shown)}</span>
+    </BigAmount>
+  );
 }

@@ -3,6 +3,8 @@ import { useLocation } from 'react-router';
 import { addLabourer } from 'shared/changes.js';
 import { useHisaab } from '../HisaabContext.jsx';
 import { useGoBack, useLeave } from '../useLeave.js';
+import { dayBefore } from '../format.js';
+import DayPicker from '../components/DayPicker.jsx';
 import FacePicker from '../components/FacePicker.jsx';
 import Heard from '../components/Heard.jsx';
 import Layout from '../components/Layout.jsx';
@@ -16,11 +18,11 @@ const FACES = ['1', '2', '3', '4', '5', '6'].map((number) => ({ value: number, f
 export default function NewLabourerPage() {
   const { t } = useHisaab();
   const { state: voice } = useLocation(); // what he said, if this card was opened by voice
-  const [card, setCard] = useState({ labourer: '', wage: '', face: '1', ...voice?.fields });
+  const [card, setCard] = useState({ labourer: '', wage: '', face: '1', joined_on: dayBefore(0), ...voice?.fields });
   const { leaving, leave } = useLeave();
   const goBack = useGoBack();
   const set = (field) => (value) => setCard((old) => ({ ...old, [field]: value }));
-  const isReady = card.labourer.trim() && Number(card.wage) > 0;
+  const isReady = card.labourer.trim() && Number(card.wage) > 0 && card.joined_on;
 
   return (
     <Layout
@@ -48,6 +50,10 @@ export default function NewLabourerPage() {
         <div>
           <p className="text-soft">{t('wage')}</p>
           <MoneyInput label={t('wage')} value={card.wage} onChange={set('wage')} className="border-b-2 border-leaf text-[44px]" />
+        </div>
+        <div>
+          <p className="pb-2 text-soft">{t('joinedOn')}</p>
+          <DayPicker label={t('joinedOn')} day={card.joined_on} onChange={set('joined_on')} />
         </div>
       </OneByOne>
     </Layout>

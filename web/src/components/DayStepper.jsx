@@ -1,4 +1,4 @@
-// Minus and plus for days worked, half a day at a time. Blank shows as 0 and cannot be saved.
+// Minus and plus for days off, half a day at a time. Blank shows as 0 and cannot be saved.
 
 import { useHisaab } from '../HisaabContext.jsx';
 import { dayCount } from '../format.js';
