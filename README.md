@@ -284,3 +284,4 @@ Then stop the app and run `npm start` again.
 - [research.md](research.md): the problem, and what my father told me
 - [fieldwork.md](fieldwork.md): my visit to the factory
 - [reflection.md](reflection.md): my reflection
+- [ai-chats/](ai-chats/): the chat with Claude Code that I used to build this
