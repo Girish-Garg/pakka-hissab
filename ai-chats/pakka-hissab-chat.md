@@ -1,6 +1,6 @@
 # AI chat: building Pakka Hissab
 
-The whole chat I used for this project, with Claude Code (Claude Opus 5.6), from 29/12/2026 13:32 to 19:02 IST. I wrote 51 messages.
+The whole chat I used for this project, with Claude Code (Claude Opus 5.6), from 29/12/2026 13:32 to 22:57 IST. I wrote 54 messages.
 
 - My messages are in the grey quote blocks, exactly as I typed them.
 - Claude's answers are complete. Its commands and file edits are one line each under "steps".
@@ -2059,5 +2059,106 @@ The commits went in, but the step that adds my short replies failed, so the comm
 
 - Ran: Fix the export and check that all my short replies are in it and nothing private is
 - Ran: Finish the export, scan it a last time and commit it locally
+
+</details>
+
+Everything is committed locally, with nothing left over and nothing pushed. The chat is in [ai-chats/](ai-chats/), and the README links to it.
+
+**The chat export**
+- [pakka-hissab-chat.md](ai-chats/pakka-hissab-chat.md) has all 51 of your messages and my answers. Each command I ran is shown as one line.
+- [helper-agents.md](ai-chats/helper-agents.md) has the instructions and reports of the four helper agents.
+- **Left out:** command output, automatic system messages and my hidden thinking. The top of the file says so.
+- **Private details:** I searched for keys, emails and your computer username, and none are in there. I replaced one remark about private files on your computer with `[private detail removed]`.
+- **It stops at this point.** Ask me to export it again just before you submit.
+
+**What people will see once you push**
+- The chat mentions that the assignment file still had its "for the panel" scoring section in it.
+- The chat shows that five amounts were calculated. `fieldwork.md` only says the rows came from the register and his memory, so add that there too.
+- The photos show your town and the time, and the register page shows a labourer's name and payments.
+
+`reflection.md` has its own commit, which says I didn't write or change it. I also committed `.claude/launch.json`, a small setting that starts the app.
+
+**Still to do**
+- At least 7 more entries.
+- Three things people said, and one clear surprise, in `fieldwork.md`.
+- `research.md` still needs two existing solutions and why they don't fit, plus two sources you read yourself. I missed this in my last list.
+- The 3-minute recording, then push and email the link within the 24 hours.
+
+All this work is on the `build-app` branch. `main` only has your first commit, and it's what people see first on GitHub.
+
+Should I merge `build-app` into `main` on this computer, without pushing?
+
+## Me (22:54)
+
+> here is the video link add it to the readme https://youtu.be/dGrLjUtEfLg
+
+<details><summary>5 steps</summary>
+
+- Read README.md
+- Ran: Show uncommitted changes and existing mentions of a video
+- Ran: Check that the video link opens for the public
+- Edited README.md
+- Ran: Check the new line and commit only the README
+
+</details>
+
+## Claude (22:55)
+
+The video link is now near the top of the [README](README.md), just above the screenshots, and committed locally. Nothing is pushed.
+
+The link opens without signing in, and its title is "Pakka Hissab: a voice-first wage register for my father's factory". I didn't watch the video, so check that the link text, "watch the app being used", fits it.
+
+`data.csv` also has one new row that isn't committed: Sukhdev, ₹1,000 by UPI on 29/12, added by voice and then removed. It doesn't change any balance. It looks like a test from your recording, and if so it shouldn't go in the repo as real data or count towards your 20 entries.
+
+Was that ₹1,000 entry only a test, so I should take it out of `data.csv`?
+
+## Me (22:55)
+
+> Yes, take it out
+
+<details><summary>3 steps</summary>
+
+- Ran: Show the uncommitted row, the server code and whether the app is running
+- Searched the files for localStorage|api/sync|waiting
+- Ran: Remove the one test row, then check what the app reads from the file
+
+</details>
+
+## Claude (22:56)
+
+The row is gone and the file matches the last commit. My test server hadn't answered yet, so I'm running that check again.
+
+<details><summary>1 step</summary>
+
+- Ran: Start a short test server, count the entries it reads, then stop it
+
+</details>
+
+The ₹1,000 test entry is out of `data.csv`. The app now reads 13 entries from the file, and the balances haven't changed. That row was never committed, so there was nothing new to commit, and it won't show up in the repo's history.
+
+**The app is stopped:** nothing is running on port 3000 at the moment. Run `npm start` when you want to use it. A browser tab that's still open may show the old entry under removed entries until it connects again.
+
+**Your 20 entries:** you have 13, so you still need at least 7 more real ones. Send them to me or add them in the app, and I'll update the numbers and screenshots in the README.
+
+## Me (22:56)
+
+> export the chat again and commit it locally
+
+<details><summary>4 steps</summary>
+
+- Ran: Look at the export script before running it
+- Ran: See the current export and the chat's source files
+- Ran: Run the export and show what changed since the last one
+- Ran: Check what kinds of records the chat has since it was summarized
+
+</details>
+
+## Claude (22:57)
+
+Only the new messages were added, nothing old changed, and all 54 of your messages are in. Now a scan for private details, then the commit.
+
+<details><summary>1 step</summary>
+
+- Ran: Export once more and scan it for keys, emails and other private details
 
 </details>
