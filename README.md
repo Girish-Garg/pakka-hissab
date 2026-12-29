@@ -9,6 +9,8 @@ The app answers two questions:
 
 He can type an entry or say it in Hindi. It works without internet, except for voice. Everything is kept in two plain files, `data.csv` and `labour.csv`.
 
+**Video:** [watch the app being used](https://youtu.be/dGrLjUtEfLg)
+
 | Home | One labourer | Confirm first | Bad rows |
 |---|---|---|---|
 | ![Home page](docs/screenshots/home.png) | ![Page of one labourer](docs/screenshots/person.png) | ![Confirm page](docs/screenshots/confirm.png) | ![Bad rows page](docs/screenshots/mistakes.png) |
