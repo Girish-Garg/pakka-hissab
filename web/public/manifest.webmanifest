@@ -1,0 +1,10 @@
+{
+  "name": "पक्का हिसाब",
+  "short_name": "पक्का हिसाब",
+  "lang": "hi",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0F4F3C",
+  "theme_color": "#0F4F3C",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

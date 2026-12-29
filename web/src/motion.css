@@ -1,0 +1,64 @@
+/* Every movement in the app and how long it takes.
+   They are drawn frame by frame on the design canvas, on the page called "Animations".
+   Tailwind makes a class from each name, like animate-card-up. */
+
+@theme {
+  /* Moving between pages */
+  --animate-page-next: page-next 240ms ease-out;
+  --animate-page-back: page-back 240ms ease-out;
+
+  /* A card he fills in: comes up from the bottom. When saved, the tick is drawn (260ms), then it drops away. */
+  --animate-card-up: card-up 320ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  --animate-card-down: card-down 220ms ease-in 260ms forwards;
+
+  /* The confirm cards: right goes out to the right, later goes to the back of the pile */
+  --animate-fly-right: fly-right 220ms ease-in forwards;
+  --animate-fly-back: fly-back 220ms ease-in forwards;
+  --animate-next-card: next-card 260ms cubic-bezier(0.2, 0.9, 0.3, 1);
+
+  /* Things that appear one after another: faces on home, fields filled in by voice */
+  --animate-pop: pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  --animate-fill-in: fill-in 240ms ease-out backwards;
+
+  /* Waiting */
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  /* Answers to a tap */
+  --animate-tick: tick 260ms ease-out;
+  --animate-message: message 220ms ease-out;
+  --animate-shake: shake 320ms ease-in-out;
+  --animate-turn-grey: turn-grey 700ms ease-in;
+}
+
+@keyframes page-next { from { transform: translateX(40px); } } /* no fading: white to green to white would flash */
+@keyframes page-back { from { transform: translateX(-40px); } }
+@keyframes card-up { from { transform: translateY(100dvh); } }
+@keyframes card-down { to { transform: translateY(100dvh); } }
+@keyframes fly-right { to { transform: translateX(110%) rotate(6deg); opacity: 0; } }
+@keyframes fly-back { to { transform: translateX(-60%) scale(0.85); opacity: 0; } }
+@keyframes next-card { from { transform: translateY(24px) scale(0.94); opacity: 0.4; } }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+@keyframes fill-in { from { transform: translateY(8px); opacity: 0; } }
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes tick { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
+@keyframes message { from { transform: translateY(-100%); } }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }
+@keyframes turn-grey { from { filter: grayscale(0); } to { filter: grayscale(1); } }
+
+/* Everything he can tap shrinks a little while pressed, and changes smoothly when it is picked. */
+@utility press {
+  transition: scale 120ms ease-out, opacity 160ms, color 160ms, background-color 160ms;
+  &:active:enabled {
+    scale: 0.95;
+  }
+}
+
+/* If the phone is set to reduce motion, everything jumps straight to its end. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
