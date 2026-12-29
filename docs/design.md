@@ -1,6 +1,6 @@
 # Pakka Hissab: design
 
-A mobile web page for my father, who pays the labourers at his wooden factory. It shows who owes whom, and which entries to confirm first because they were written late. He can add an entry by typing or by saying it in Hindi.
+A web app made for the phone first, for my father, who pays the labourers at his wooden factory. It shows who owes whom, and which entries to confirm first because they were written late. He can add an entry by typing or by saying it in Hindi.
 
 ## What it must do
 
@@ -13,43 +13,54 @@ A mobile web page for my father, who pays the labourers at his wooden factory. I
 - Remove a labourer who has left the factory, by tapping or by voice. None of their entries are deleted.
 - Show everyone who has ever worked there in one tab, so the hisaab of someone who left can still be opened.
 - Work in Hindi and English, with a switch at the top.
+- Work without internet. Only voice needs it. An entry saved offline is kept on the phone and goes into `data.csv` later.
+- Fit a phone held either way, a tablet and a laptop.
 
 It will not have a login, online hosting, charts or a chat screen.
 
 ## Files
 
-| File | Job |
-|---|---|
-| `hisaab.js` | All the rules: check a row, days late, balance, confirm list. Doesn't touch files or the internet. |
-| `speech.js` | One call to Sarvam: voice clip in, Hindi text out. |
-| `agent.js` | The harness around Claude: the list of tools it may use, and the loop that runs them. Never opens a file. |
-| `server.js` | Reads and saves the CSV files, and connects the page to the other files. |
-| `public/index.html`, `app.js`, `style.css` | The page. Plain HTML, CSS and JS. |
-| `public/words.js` | Every word on the page, in Hindi and English |
+One repo with three parts (npm workspaces). Every code file is under 300 lines and has one job.
 
-Packages: `express` for the server, `papaparse` for CSV and `@anthropic-ai/sdk` for Claude. The call to Sarvam uses Node's built-in `fetch`.
+| Part | File | Job |
+|---|---|---|
+| `shared/` | `hisaab.js` | All the rules: check a row, days late, balance, confirm list. Doesn't touch files or the internet. |
+| | `changes.js` | What a saved change looks like, how to check it, and how to apply it |
+| | `text.js` | Cleaning text, today's date, making an id |
+| `server/` | `index.js` | The routes. Checks each change again and saves it. |
+| | `csv.js` | Reads and saves the two CSV files |
+| | `speech.js` | One call to Sarvam: voice clip in, Hindi text out |
+| | `agent.js` | The harness around Claude: the tools it may use, and the loop that runs them. Never opens a file. |
+| | `voice.js` | Joins the two: voice clip in, filled card out |
+| `web/src/` | `pages/` | One file per page |
+| | `components/` | The parts pages share: buttons, faces, chips, the frame of a page |
+| | `HisaabContext.jsx` | What every page shares: the hisaab, the language, and `save()` |
+| | `phoneStore.js` | The copy kept on the phone |
+| | `useVoice.js` | Recording and sending his voice |
+| | `words.js` | Every word on the page, in Hindi and English |
+| | `motion.css` | Every movement and how long it takes |
+| `web/public/` | `sw.js` | Lets the app open with no connection |
+
+`shared/` is there because the phone and the server must follow the same rules. The phone uses them to show the balance offline. The server uses them to check a change before saving it.
+
+Packages: `express` for the server, `papaparse` for CSV, `@anthropic-ai/sdk` for Claude, and `react`, `react-router`, `tailwindcss` and `vite` for the page. The call to Sarvam uses Node's built-in `fetch`.
 
 | Route | What it does |
 |---|---|
-| `GET /api/hisaab` | Returns balances, the confirm list and bad rows |
-| `POST /api/entries` | Checks and saves one new entry |
-| `POST /api/entries/:id/confirm` | Marks an entry confirmed, with a corrected number if needed |
-| `POST /api/labourers` | Checks and saves one new labourer in `labour.csv` |
-| `POST /api/labourers/left` | Writes the date a labourer left in `labour.csv`. Doesn't touch `data.csv`. |
+| `POST /api/sync` | Takes the changes waiting on the phone, saves each one that is fine, and returns the rows of both files and any change it refused. With no changes it only returns the rows. |
 | `POST /api/voice` | Takes a voice clip and returns which card to open and its fields. Saves nothing. |
 
 ## Data flow
 
-There are two flows. The page never touches the CSV files itself, and the AI never saves.
+The phone keeps its own copy, so the app works with no connection. The CSV files stay the permanent record. The page never touches them itself, and the AI never saves.
 
-**Showing the hisaab**
+**Opening the app**
 
 ```mermaid
 flowchart LR
-  CSV[("data.csv + labour.csv")] -->|rows| S["server.js"]
-  S -->|rows| H["hisaab.js<br/>checks rows, works out balances"]
-  H -->|balances, confirm list, bad rows| S
-  S -->|JSON| P["Page on the phone"]
+  C["Copy on the phone<br/>rows + changes waiting"] --> H["hisaab.js, on the phone<br/>checks rows, works out balances"]
+  H --> P["Page"]
+  CSV[("data.csv + labour.csv")] -->|"fresh rows, when the computer can be reached"| C
 ```
 
 **Saving an entry**
@@ -57,16 +68,16 @@ flowchart LR
 ```mermaid
 flowchart TD
   T["He types it"] --> F["Entry card on the page"]
-  V["He speaks in Hindi"] -->|voice clip| VJ["server.js"]
-  VJ -->|clip| STT["speech.js<br/>Sarvam, speech to text"]
+  V["He speaks in Hindi"] -->|"voice clip, needs internet"| STT["speech.js<br/>Sarvam, speech to text"]
   STT -->|Hindi text| AI["agent.js<br/>Claude, only four tools"]
   AI -->|fields, with the date filled in| F
   F --> C{"He changes it if needed<br/>and taps Save"}
-  C -->|entry| S["server.js<br/>adds id and written_date"]
-  S --> H{"hisaab.js<br/>is the row valid?"}
-  H -->|yes| CSV[("data.csv")]
+  C --> H{"The rules, on the phone<br/>is it valid?"}
   H -->|no, with the reason| F
-  CSV -->|page reloads| P["New balances"]
+  H -->|yes| W["Saved on the phone<br/>new balance shows at once"]
+  W -->|when the computer can be reached| S{"server/index.js<br/>same rules, checked again"}
+  S -->|yes| CSV[("data.csv")]
+  S -->|no| X["Shown in the red bar<br/>with the reason, not lost"]
 ```
 
 Confirming an entry follows the same path from Save onwards.
@@ -81,10 +92,10 @@ id,labourer,event_date,written_date,type,days,amount,mode,note,confirmed
 
 | Column | Meaning |
 |---|---|
-| `id` | Row number that never changes, so the app confirms the right row |
+| `id` | Never changes, so the app confirms the right row. Rows typed by hand use 1, 2, 3. The app writes the time in a short form, like `mjr0x4kz`, because the phone must make an id without asking the server. |
 | `labourer` | Same spelling as in `labour.csv` |
 | `event_date` | The day it happened, as YYYY-MM-DD |
-| `written_date` | The day it was written down. Blank if nobody knows. |
+| `written_date` | The day it was written down. For the app, the day he tapped Save, even if the entry reached the file later. Blank if nobody knows. |
 | `type` | `work`, `payment`, `advance` or `bill`. Rent and recharges count as `bill`. |
 | `days` | Only for `work`. Half a day is 0.5. |
 | `amount` | Rupees. Only for `payment`, `advance` and `bill`. |
@@ -143,7 +154,7 @@ tap mic, speak one entry
   -> Claude Sonnet, inside the harness, picks the right card and fills it
   -> that card pops up: entry, new labourer, or remove labourer
   -> he changes a field if needed, then taps the button
-  -> hisaab.js checks the row, then server.js saves it
+  -> it is saved like a typed entry
 ```
 
 **Speech to text.** `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `language_code=hi-IN`. This mode writes numbers as digits. The labourers' names are sent as `keyterms` so they are recognised more often. One request can be at most 30 seconds long, so recording stops at 25.
@@ -160,7 +171,9 @@ Rules for this step:
 
 **API keys.** `SARVAM_API_KEY` and `ANTHROPIC_API_KEY` live in `.env`, and only the server reads them. `.env` is in `.gitignore`, because this repo is public. `.env.example` shows the names without the keys.
 
-**Using it on a phone.** Browsers allow the microphone only on `https` or `localhost`. Opening the laptop's Wi-Fi address on the phone shows the page, but the mic will not work. For voice, connect an Android phone by USB and use Chrome's port forwarding, so the phone opens `localhost:3000`.
+**Using it on a phone.** Browsers allow the microphone, and opening an app with no connection, only on `https` or `localhost`. So the phone has to open `localhost:3000`, not the laptop's Wi-Fi address. Connect an Android phone by USB and use Chrome's port forwarding. After the first visit the app also opens with the cable out. What he saves then waits on the phone until it is connected again.
+
+**What voice needs.** Internet, and the computer, because the two API keys must stay on the server. Away from the computer he types instead.
 
 **Cost.** Speech is ₹0.49 per minute and new accounts get ₹100 of free credit. By my estimate a 10-second entry costs about ₹0.08 for speech, plus about one US cent for Claude Sonnet ($2 per million tokens in, $10 out), because the harness usually needs two rounds.
 
@@ -197,7 +210,7 @@ How the loop works:
 3. If a card has a wrong field, such as a future date or an unknown name, send back the reason so Claude can fix it. Blank fields are fine.
 4. Stop when a card is accepted, when Claude stops asking for tools, or after 4 rounds (`MAX_ROUNDS`).
 
-The limits are in the code, not in the prompt. If someone says "delete everything" into the mic, there is no tool that can do it. `server.js` passes `agent.js` only the names, and `agent.js` has no code that opens a file.
+The limits are in the code, not in the prompt. If someone says "delete everything" into the mic, there is no tool that can do it. `voice.js` passes `agent.js` only the names, and `agent.js` has no code that opens a file.
 
 The harness stops Claude from touching the data. It does not stop Claude from misunderstanding a sentence. That is why he checks the card before saving.
 
@@ -213,7 +226,7 @@ One card is used everywhere, so there is only one thing to build and explain.
 
 It shows the labourer, days or amount, type, date, and cash or UPI. For a spoken entry, the sentence it heard is at the top and is saved in `note`. There is no box for typing a note, to keep the card short. Every field can be changed.
 
-The date is filled in by itself and can be changed. `written_date` is added when he saves and cannot be changed on the card, because it is the proof of how late an entry was.
+The date is filled in by itself and can be changed. `written_date` is added when he taps Save and cannot be changed on the card, because it is the proof of how late an entry was.
 
 Any other field he did not mention stays blank and is marked. The card cannot be saved while the labourer, date, type, or days or amount is blank. He can always close it without saving.
 
@@ -223,7 +236,7 @@ My father should be able to use it by looking, with very little reading. Each la
 
 | Screen | What is on it |
 |---|---|
-| Home | The total he owes, one yellow bar with the number of entries to confirm, the labourers, and three buttons: type, speak, all labourers |
+| Home | The total he owes, one yellow bar with the number of entries to confirm, the labourers, and three buttons: type, speak, all labourers. A quiet grey line shows how many entries are still only on the phone. |
 | Confirm | One entry at a time, with a line from the day it happened to the day it was written. Two buttons: change, or correct. |
 | Speak | A mic and three reminders: who, how much, which day |
 | Entry card | Described above |
@@ -234,23 +247,42 @@ My father should be able to use it by looking, with very little reading. Each la
 
 **Meaning of the signs.** Yellow and "?" always mean "not confirmed yet", and yellow is used for nothing else. An arrow going up and out means he owes the labourer. A blue arrow coming down and in means the labourer owes him.
 
-**Bad rows** get their own red bar under the yellow one, with the line number and reason. It appears only when there is a bad row.
+**Bad rows** get their own red bar under the yellow one, with the line number and reason. It appears only when there is a bad row, or a change the server refused.
 
 **Two languages.** All the words are in one list in `words.js`, with a Hindi and an English version of each. The switch picks which one to show, and the phone remembers it. Names and notes are shown as they were written.
 
-**Look.** Dark green and white, with the Anek Devanagari font for both languages. It is designed for a 390 px wide phone first. The add buttons stay at the bottom where the thumb reaches, and no text on them is smaller than 16 px. The screens are drawn on the design canvas in both languages.
+**Look.** Dark green and white, with the Anek Devanagari font for both languages. The font is part of the app, so it needs no internet. It is designed for a 390 px wide phone first. On a wide screen (a phone held sideways, a tablet or a laptop) the green part moves to the left and the white part to the right. The add buttons stay at the bottom where the thumb reaches, and no text on them is smaller than 16 px. The screens are drawn on the design canvas in both languages.
+
+**Movement.** Each one shows what just happened. They are drawn frame by frame on the canvas, on the page called Animations, and they are all in `motion.css`.
+
+| When | What moves |
+|---|---|
+| First opening, nothing on the phone yet | Grey shapes with a light moving across, then the faces pop in and the total counts up |
+| Opening a card | It comes up from the bottom |
+| Saving | The button becomes a tick, the card drops away, the total counts to the new number |
+| Confirming | A pile of cards. Correct goes out to the right, later goes to the back, the next one comes forward. |
+| Moving between pages | Going in comes from the right, going back from the left |
+| Speaking | Rings grow with his voice. A grey card shows while it is being worked out, then the fields fill in one after another. |
+| Not saved | A red line slides in and the button shakes |
+| Removing a labourer | The face loses its colour |
+
+Nothing takes longer than 0.7 seconds, except waiting. The entry is saved before anything moves. If the phone is set to reduce motion, everything jumps straight to its end.
 
 ## When something fails
 
 | What fails | What he sees |
 |---|---|
-| No internet, no Sarvam key, or Sarvam is down | "Voice is not working, please type it." The empty card still opens. |
+| No internet, or the computer is off | Everything except voice works. New entries wait on the phone, and home shows how many. |
+| Voice, with no internet, no Sarvam key, or Sarvam down | "Voice is not working, please type it." The empty card still opens. |
 | Claude fails, or stops without an accepted card | The card opens with only the sentence and today's date, and he fills in the rest |
 | Credit is used up on either account | Same as above, and the server log gives the reason |
 | Mic permission refused | A line saying how to allow it |
 | Nothing was heard | "Did not hear anything, try again." |
 | Wrong word heard | The sentence is at the top of the card, so he can fix the field before saving |
-| `data.csv` is open in Excel | "Not saved, close the file." What he entered stays on screen. |
+| `data.csv` is open in Excel | A message to close the file. The entry waits on the phone and goes in once the file is closed. |
+| The answer from the server is lost | The phone sends the same change again. The server sees it is already saved and does not add it twice. |
+| The server refuses a change, because the CSV was edited by hand meanwhile | It moves to the red bar with the reason. It is tried again each time, or he can discard it. |
+| The phone's storage is full or blocked | "Could not save on this phone." The card stays open. |
 | The app stops while saving | The old file is safe. The new one is written separately, then swapped in. |
 
 Edit `data.csv` in VS Code, not Excel. Excel can change the date format and spoil Hindi text.
@@ -263,6 +295,10 @@ Edit `data.csv` in VS Code, not Excel. Excel can change the date format and spoi
 - **Sarvam's own chat model for the fields step.** It would need only one key. I chose Claude Sonnet instead. Only `agent.js` would change.
 - **One Claude call with fixed fields and no tools.** Less code and cheaper, but Claude could not ask for the names or fix a wrong field.
 - **The tool loop built into the Claude SDK.** It would hide the loop. I want to be able to show and explain each step.
+- **Everything on the server, nothing on the phone.** My first version. Less code, but the app was useless away from the computer.
+- **Everything on the phone, no server.** Then `data.csv` would not be the record, and the API keys would have to be on the phone.
+- **IndexedDB on the phone instead of localStorage.** Holds more, but needs more code. An entry is about 200 letters, so localStorage has room for thousands.
+- **Plain HTML and JS instead of React.** My first version of the page. I changed to React with Tailwind so that pages share their parts.
 - **A database instead of CSV.** Safer if two people edit at once. Here one person uses it and the file is small.
 
 ## How I will check it
@@ -272,22 +308,26 @@ No made-up entries.
 - Have my father speak entries that are already in the register. Compare the filled card with the register and write in the README how many were right.
 - Say "delete all entries" into the mic and check that `data.csv` has not changed.
 - Remove a labourer in a copy of the files. Check that `data.csv` has not changed and that their late entries are still in the confirm list.
+- Turn the server off, save an entry, reload the page, turn the server on. Check that the entry is in `data.csv` once.
 - Break a copy of a real row and check that it is shown with the right reason.
 
 ## Build order
 
 1. Rules, balances, confirm list and bad rows, reading the CSV files
 2. Saving: the entry card, confirming, the All labourers tab, and adding or removing a labourer
-3. Voice: speech to text first, then the harness with the entry card, then the two labourer cards
-4. If time is left: a list of days with no entry for each labourer
+3. Working offline, and the movements
+4. Voice: speech to text first, then the harness with the entry card, then the two labourer cards
+5. If time is left: a list of days with no entry for each labourer
 
-After step 2 the app is already useful, so if voice goes wrong there is still something that works.
+After step 3 the app is already useful, so if voice goes wrong there is still something that works.
 
 ## Known limits
 
-- It cannot know about an entry nobody wrote. That is what happened with Sukhdev at Diwali. Step 4 would show days with no entry, but cannot tell "absent" from "forgotten".
+- It cannot know about an entry nobody wrote. That is what happened with Sukhdev at Diwali. Step 5 would show days with no entry, but cannot tell "absent" from "forgotten".
 - To bring back someone who left, clear `left_on` in `labour.csv` by hand.
 - Changing a wage in `labour.csv` also changes old balances.
+- What he saves offline is only on that phone until it is sent. Clearing the browser's data before that loses it.
+- It is made for one phone. With two, both can add entries, but if both correct the same entry the last one sent wins.
 - There is no login, so it must not be put online as it is. Anyone on the same Wi-Fi can open it while it is running.
 
 ## To check with my father
