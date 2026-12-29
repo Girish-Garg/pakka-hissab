@@ -157,7 +157,7 @@ tap mic, speak one entry
   -> it is saved like a typed entry
 ```
 
-**Speech to text.** `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `language_code=hi-IN`. This mode writes numbers as digits. The labourers' names are sent as `keyterms` so they are recognised more often. One request can be at most 30 seconds long, so recording stops at 25.
+**Speech to text.** `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `language_code=hi-IN`. This mode writes numbers as digits. The labourers' names are sent as `keyterms` so they are recognised more often. Sarvam takes at most 50 of them, so with more labourers only the first 50 are sent. One request can be at most 30 seconds long, so recording stops at 25.
 
 **Text to fields.** Claude (`claude-sonnet-5-6`, low effort) works inside the harness described below. It starts with only the sentence and today's date. It fills the card and is not a conversation.
 
@@ -186,7 +186,7 @@ Claude runs on Anthropic's servers and cannot reach the laptop. All it can do is
 | Tool | What it gives Claude | What it does not give |
 |---|---|---|
 | `get_labourer_names` | The names of the people who work there now | Wages, balances, dates |
-| `fill_entry_card` | "Card accepted", or the reason a field is wrong | Any way to save |
+| `fill_entry_card` | The reason a field is wrong. If all is fine, the loop ends there and the card opens. | Any way to save |
 | `fill_new_labourer_card` | The same, for a name and one day's wage | Any way to add someone |
 | `fill_remove_card` | The same, for one name | Any way to remove someone |
 
@@ -326,6 +326,7 @@ After step 3 the app is already useful, so if voice goes wrong there is still so
 - It cannot know about an entry nobody wrote. That is what happened with Sukhdev at Diwali. Step 5 would show days with no entry, but cannot tell "absent" from "forgotten".
 - To bring back someone who left, clear `left_on` in `labour.csv` by hand.
 - Changing a wage in `labour.csv` also changes old balances.
+- Saving removes blank lines from the CSV, so the lines after them move up. The numbers on the mistakes page are always those of the file as it is now.
 - What he saves offline is only on that phone until it is sent. Clearing the browser's data before that loses it.
 - It is made for one phone. With two, both can add entries, but if both correct the same entry the last one sent wins.
 - There is no login, so it must not be put online as it is. Anyone on the same Wi-Fi can open it while it is running.
