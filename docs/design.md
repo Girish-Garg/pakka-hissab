@@ -124,7 +124,7 @@ This is how his register already works. He takes all the days of the month, subt
 **Daily wages** are worked out each time, not saved. So nothing has to run at midnight, no day can be added twice, and it works offline.
 - Today is not over, so its wage is added at midnight.
 - A day off marked today changes nothing until then. It only stops tonight's wage.
-- Every day counts, also Sundays and holidays, unless a day off is written.
+- Every day counts, also Sundays and holidays, unless a day off is written. The register often has half a day off on a Sunday, but he writes that himself, so the app does not assume it.
 - For someone who left, their last day is counted and nothing after it.
 - The same day off cannot be written twice.
 
@@ -367,7 +367,6 @@ After step 3 the app is already useful, so if voice goes wrong there is still so
 
 The design assumes the first answer in each line. If he says otherwise, the balance rule changes.
 - The wage is per day, not per week. The register shows this for one labourer.
-- Sunday is a full day unless he writes a day off. In the register, Sundays are often written as half a day off.
 - Every bill or rent he pays is cut from wages, not given as help.
 - An advance is cut from the balance straight away, not in parts.
 - An old balance is carried forward, as in the register. If they owe him, it is written as an `advance` on the day before `joined_on`. If he owes them, as `extra`.
