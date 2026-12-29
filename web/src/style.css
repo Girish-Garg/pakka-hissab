@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+@import './motion.css';
+
+/* Colours and font. Tailwind makes classes from these names, like bg-leaf and text-soft. */
+@theme {
+  --font-sans: 'Pakka Anek', 'Nirmala UI', sans-serif;
+  --color-leaf: #0f4f3c;
+  --color-leaf-dark: #0a3b2d;
+  --color-leaf-pale: #e4efea;
+  --color-mint: #c4ddd3;
+  --color-sage: #8dbba9;
+  --color-chip: #edf3f0;
+  --color-ink: #14211b;
+  --color-soft: #4c5c54;
+  --color-focus: #43a583; /* the line around what the keyboard is on. Seen on white and on green. */
+  --color-doubt: #f5b52e; /* only for "not confirmed yet" */
+  --color-mistake: #a32a1e; /* only for rows with a mistake, and for removing */
+  --color-owed: #1c5c9e; /* only for money a labourer owes him */
+}
+
+/* wide: sideways phones, sideways tablets and laptops. short: very little height. */
+@custom-variant wide (@media (min-width: 640px) and (orientation: landscape));
+@custom-variant low (@media (max-height: 740px));
+@custom-variant short (@media (max-height: 500px));
+
+/* Anek Devanagari sits a little high in its line. The two overrides centre it. */
+@font-face {
+  font-family: 'Pakka Anek';
+  font-weight: 400 800;
+  font-display: swap;
+  ascent-override: 104%;
+  descent-override: 38%;
+  line-gap-override: 0%;
+  src: url('@fontsource-variable/anek-devanagari/files/anek-devanagari-devanagari-wght-normal.woff2') format('woff2');
+  unicode-range: U+0900-097F, U+200C-200D, U+20B9, U+25CC;
+}
+@font-face {
+  font-family: 'Pakka Anek';
+  font-weight: 400 800;
+  font-display: swap;
+  ascent-override: 104%;
+  descent-override: 38%;
+  line-gap-override: 0%;
+  src: url('@fontsource-variable/anek-devanagari/files/anek-devanagari-latin-wght-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-200B, U+2010-206F, U+2212;
+}
+
+@layer base {
+  body {
+    @apply bg-leaf font-sans text-lg leading-tight font-medium text-ink;
+  }
+  button {
+    @apply cursor-pointer;
+  }
+  button:focus-visible,
+  input:focus-visible {
+    @apply outline-3 outline-offset-2 outline-focus;
+  }
+}

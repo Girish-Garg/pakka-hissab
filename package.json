@@ -1,0 +1,13 @@
+{
+  "name": "pakka-hissab",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "start": "npm run build --workspace web && npm start --workspace server",
+    "dev": "npm run dev --workspace web"
+  }
+}
