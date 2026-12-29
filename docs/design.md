@@ -1,0 +1,300 @@
+# Pakka Hissab: design
+
+A mobile web page for my father, who pays the labourers at his wooden factory. It shows who owes whom, and which entries to confirm first because they were written late. He can add an entry by typing or by saying it in Hindi.
+
+## What it must do
+
+- Show each labourer's balance: how much my father owes them, or how much they owe him.
+- List the entries to confirm first, with the reason.
+- Save a new entry, filling in the date it was written by itself.
+- Let him say an entry in Hindi. What he said appears as a filled card, which he can change or save directly.
+- Show bad rows with a reason. Never crash on them or silently skip them.
+- Add a new labourer, by tapping or by voice: name, one day's wage and a face picture.
+- Remove a labourer who has left the factory, by tapping or by voice. None of their entries are deleted.
+- Show everyone who has ever worked there in one tab, so the hisaab of someone who left can still be opened.
+- Work in Hindi and English, with a switch at the top.
+
+It will not have a login, online hosting, charts or a chat screen.
+
+## Files
+
+| File | Job |
+|---|---|
+| `hisaab.js` | All the rules: check a row, days late, balance, confirm list. Doesn't touch files or the internet. |
+| `speech.js` | One call to Sarvam: voice clip in, Hindi text out. |
+| `agent.js` | The harness around Claude: the list of tools it may use, and the loop that runs them. Never opens a file. |
+| `server.js` | Reads and saves the CSV files, and connects the page to the other files. |
+| `public/index.html`, `app.js`, `style.css` | The page. Plain HTML, CSS and JS. |
+| `public/words.js` | Every word on the page, in Hindi and English |
+
+Packages: `express` for the server, `papaparse` for CSV and `@anthropic-ai/sdk` for Claude. The call to Sarvam uses Node's built-in `fetch`.
+
+| Route | What it does |
+|---|---|
+| `GET /api/hisaab` | Returns balances, the confirm list and bad rows |
+| `POST /api/entries` | Checks and saves one new entry |
+| `POST /api/entries/:id/confirm` | Marks an entry confirmed, with a corrected number if needed |
+| `POST /api/labourers` | Checks and saves one new labourer in `labour.csv` |
+| `POST /api/labourers/left` | Writes the date a labourer left in `labour.csv`. Doesn't touch `data.csv`. |
+| `POST /api/voice` | Takes a voice clip and returns which card to open and its fields. Saves nothing. |
+
+## Data flow
+
+There are two flows. The page never touches the CSV files itself, and the AI never saves.
+
+**Showing the hisaab**
+
+```mermaid
+flowchart LR
+  CSV[("data.csv + labour.csv")] -->|rows| S["server.js"]
+  S -->|rows| H["hisaab.js<br/>checks rows, works out balances"]
+  H -->|balances, confirm list, bad rows| S
+  S -->|JSON| P["Page on the phone"]
+```
+
+**Saving an entry**
+
+```mermaid
+flowchart TD
+  T["He types it"] --> F["Entry card on the page"]
+  V["He speaks in Hindi"] -->|voice clip| VJ["server.js"]
+  VJ -->|clip| STT["speech.js<br/>Sarvam, speech to text"]
+  STT -->|Hindi text| AI["agent.js<br/>Claude, only four tools"]
+  AI -->|fields, with the date filled in| F
+  F --> C{"He changes it if needed<br/>and taps Save"}
+  C -->|entry| S["server.js<br/>adds id and written_date"]
+  S --> H{"hisaab.js<br/>is the row valid?"}
+  H -->|yes| CSV[("data.csv")]
+  H -->|no, with the reason| F
+  CSV -->|page reloads| P["New balances"]
+```
+
+Confirming an entry follows the same path from Save onwards.
+
+## Data
+
+`data.csv`
+
+```
+id,labourer,event_date,written_date,type,days,amount,mode,note,confirmed
+```
+
+| Column | Meaning |
+|---|---|
+| `id` | Row number that never changes, so the app confirms the right row |
+| `labourer` | Same spelling as in `labour.csv` |
+| `event_date` | The day it happened, as YYYY-MM-DD |
+| `written_date` | The day it was written down. Blank if nobody knows. |
+| `type` | `work`, `payment`, `advance` or `bill`. Rent and recharges count as `bill`. |
+| `days` | Only for `work`. Half a day is 0.5. |
+| `amount` | Rupees. Only for `payment`, `advance` and `bill`. |
+| `mode` | `cash` or `upi`. Blank if not known. |
+| `note` | Anything extra, such as the sentence he spoke |
+| `confirmed` | The date it was confirmed. Blank means not yet. |
+
+`labour.csv` gets two new columns at the end: `labourer,work,wage_type,wage,joined_on,face,left_on`
+
+`face` is the number of the picture chosen for that labourer, 1 to 6. If it is blank, picture 1 is used. When a labourer is added from the page, `wage_type` is `daily`, `joined_on` is today and `work` is left blank. A name that is already in the file is refused.
+
+`left_on` is the date a labourer left the factory. Blank means they still work here.
+
+## Rules
+
+**Balance** = total `days` × daily wage, minus the total of all `amount` values.
+Above zero, my father owes the labourer. Below zero, the labourer owes him. Unconfirmed entries are counted, and the page shows how many there are.
+
+**Days late** = `written_date` minus `event_date`.
+
+**Confirm first** = entries that are not confirmed, and are either 2 or more days late or have no `written_date`. The 2 is one number at the top of `hisaab.js` (`LATE_DAYS`). It is a starting guess, to be changed after seeing the real entries.
+
+**Order of the list:** no `written_date` first, then the most days late. In a tie, bills come first, because my father said those are the ones he mixes up with home payments.
+
+**Confirming:** he checks the entry together with the labourer. If the number is wrong he corrects it, and the old number is added to `note`.
+
+**Removing a labourer** means they left the job. It only fills in `left_on`. Their row stays in `labour.csv` and every entry stays in `data.csv`.
+- They can't be picked for a new entry any more.
+- They are hidden from the home screen once their balance is zero. Until then they stay there in grey, so money still owed is not forgotten.
+- Their late entries stay in the confirm list until they are confirmed.
+- They are always in the All labourers tab, under "Left the job", with the date they left. Tapping them opens their full hisaab.
+
+**A row is bad if:**
+- the labourer is not in `labour.csv`, or has no usable daily wage there
+- `event_date` is missing, not a real date, or in the future
+- `written_date` is not a real date, is in the future, or is before `event_date`
+- `type` is not one of the four
+- a `work` row has no `days`, or another row has no `amount`, or the number is zero or less
+- a `work` row also has an `amount`, or another row also has `days`
+- `confirmed` is not a real date
+- it has more commas than the header, usually because a note with a comma is not inside quotes
+- the `id` is missing or used twice
+
+If two rows have the same `id`, both are bad, because the app cannot tell which one is right. Rows in `labour.csv` are checked too: name, `wage_type`, wage and `left_on`.
+
+Bad rows are shown with their line number and reason. They are not counted, and they stay in the file.
+
+An opening quote that is never closed is different. It would swallow every row after it, so the app stops and shows the line number instead of a wrong hisaab.
+
+## Voice entry
+
+```
+tap mic, speak one entry
+  -> page sends the clip to our server
+  -> Sarvam saaras:v4 turns speech into Hindi text
+  -> Claude Sonnet, inside the harness, picks the right card and fills it
+  -> that card pops up: entry, new labourer, or remove labourer
+  -> he changes a field if needed, then taps the button
+  -> hisaab.js checks the row, then server.js saves it
+```
+
+**Speech to text.** `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `language_code=hi-IN`. This mode writes numbers as digits. The labourers' names are sent as `keyterms` so they are recognised more often. One request can be at most 30 seconds long, so recording stops at 25.
+
+**Text to fields.** Claude (`claude-sonnet-5-6`, low effort) works inside the harness described below. It starts with only the sentence and today's date. It fills the card and is not a conversation.
+
+Rules for this step:
+- The date is always filled in. Any other field he did not say stays empty, because the AI must not guess a name or an amount.
+- For an entry or for removing, the labourer must be someone who works there now, or empty. For a new labourer, the name must not be in `labour.csv` already.
+- "Kal" can mean yesterday or tomorrow, and "parson" has the same problem. Entries are always in the past, so they mean yesterday and two days ago.
+- If he does not say a day, today is filled in and the card says "day not said, using today". He can change it. The line matters because a wrong "today" would hide a late entry.
+- One clip is one card. If he says more than one thing, Claude marks that on the card, and the page asks him to say them one at a time.
+- The AI never works out a balance and never saves. It never adds or removes a labourer either. Only his tap on the card's button does.
+
+**API keys.** `SARVAM_API_KEY` and `ANTHROPIC_API_KEY` live in `.env`, and only the server reads them. `.env` is in `.gitignore`, because this repo is public. `.env.example` shows the names without the keys.
+
+**Using it on a phone.** Browsers allow the microphone only on `https` or `localhost`. Opening the laptop's Wi-Fi address on the phone shows the page, but the mic will not work. For voice, connect an Android phone by USB and use Chrome's port forwarding, so the phone opens `localhost:3000`.
+
+**Cost.** Speech is ₹0.49 per minute and new accounts get ₹100 of free credit. By my estimate a 10-second entry costs about ₹0.08 for speech, plus about one US cent for Claude Sonnet ($2 per million tokens in, $10 out), because the harness usually needs two rounds.
+
+**Privacy.** The voice clip and the labourers' names go to Sarvam. The sentence and the names go to Anthropic, which runs Claude. Wages, balances and saved entries go to neither. The app does not keep the audio. The Sarvam pages I checked do not say how long they keep it.
+
+## The agent harness
+
+Claude runs on Anthropic's servers and cannot reach the laptop. All it can do is ask for a tool by name. `agent.js` runs the tool only if it is on this list:
+
+| Tool | What it gives Claude | What it does not give |
+|---|---|---|
+| `get_labourer_names` | The names of the people who work there now | Wages, balances, dates |
+| `fill_entry_card` | "Card accepted", or the reason a field is wrong | Any way to save |
+| `fill_new_labourer_card` | The same, for a name and one day's wage | Any way to add someone |
+| `fill_remove_card` | The same, for one name | Any way to remove someone |
+
+The last three only open a card on the phone. There is no tool to read `data.csv`, see a balance, save, change or delete an entry, open a file, or use the internet. None of the entries in `data.csv` are ever sent to Claude.
+
+```mermaid
+flowchart LR
+  T["Hindi sentence + today's date"] --> A["Claude Sonnet"]
+  A -->|asks for a tool| H{"agent.js<br/>is it on the list?"}
+  H -->|get_labourer_names| N["names only"]
+  H -->|one of the three cards| C["hisaab.js checks the fields"]
+  H -->|anything else| X["refused"]
+  N --> A
+  C -->|wrong, with the reason| A
+  C -->|accepted| E["That card on the page"]
+```
+
+How the loop works:
+1. Send Claude the sentence, today's date and the four tools.
+2. If it asks for a tool on the list, run it and send back the result.
+3. If a card has a wrong field, such as a future date or an unknown name, send back the reason so Claude can fix it. Blank fields are fine.
+4. Stop when a card is accepted, when Claude stops asking for tools, or after 4 rounds (`MAX_ROUNDS`).
+
+The limits are in the code, not in the prompt. If someone says "delete everything" into the mic, there is no tool that can do it. `server.js` passes `agent.js` only the names, and `agent.js` has no code that opens a file.
+
+The harness stops Claude from touching the data. It does not stop Claude from misunderstanding a sentence. That is why he checks the card before saving.
+
+## The entry card
+
+One card is used everywhere, so there is only one thing to build and explain.
+
+| When | How it opens |
+|---|---|
+| He speaks | Filled in from what he said |
+| He types | Empty, with today's date filled in |
+| He taps "Change" while confirming | Filled in from that saved entry |
+
+It shows the labourer, days or amount, type, date, and cash or UPI. For a spoken entry, the sentence it heard is at the top and is saved in `note`. There is no box for typing a note, to keep the card short. Every field can be changed.
+
+The date is filled in by itself and can be changed. `written_date` is added when he saves and cannot be changed on the card, because it is the proof of how late an entry was.
+
+Any other field he did not mention stays blank and is marked. The card cannot be saved while the labourer, date, type, or days or amount is blank. He can always close it without saving.
+
+## The page
+
+My father should be able to use it by looking, with very little reading. Each labourer is a face with a name and one number.
+
+| Screen | What is on it |
+|---|---|
+| Home | The total he owes, one yellow bar with the number of entries to confirm, the labourers, and three buttons: type, speak, all labourers |
+| Confirm | One entry at a time, with a line from the day it happened to the day it was written. Two buttons: change, or correct. |
+| Speak | A mic and three reminders: who, how much, which day |
+| Entry card | Described above |
+| All labourers | Everyone who works there now, then those who left, in grey with the date they left. The New labourer button is here. |
+| One labourer | The balance, a bar for earned and a bar for given, their entries, and a button to remove them. For someone who left, it can only be read. |
+| New labourer | Pick a face, type the name and one day's wage. By voice, the name and wage are already filled in. |
+| Remove labourer | The face in grey, "Left the job?", a line saying old entries stay, and what is still owed. Two buttons: keep, or remove. |
+
+**Meaning of the signs.** Yellow and "?" always mean "not confirmed yet", and yellow is used for nothing else. An arrow going up and out means he owes the labourer. A blue arrow coming down and in means the labourer owes him.
+
+**Bad rows** get their own red bar under the yellow one, with the line number and reason. It appears only when there is a bad row.
+
+**Two languages.** All the words are in one list in `words.js`, with a Hindi and an English version of each. The switch picks which one to show, and the phone remembers it. Names and notes are shown as they were written.
+
+**Look.** Dark green and white, with the Anek Devanagari font for both languages. It is designed for a 390 px wide phone first. The add buttons stay at the bottom where the thumb reaches, and no text on them is smaller than 16 px. The screens are drawn on the design canvas in both languages.
+
+## When something fails
+
+| What fails | What he sees |
+|---|---|
+| No internet, no Sarvam key, or Sarvam is down | "Voice is not working, please type it." The empty card still opens. |
+| Claude fails, or stops without an accepted card | The card opens with only the sentence and today's date, and he fills in the rest |
+| Credit is used up on either account | Same as above, and the server log gives the reason |
+| Mic permission refused | A line saying how to allow it |
+| Nothing was heard | "Did not hear anything, try again." |
+| Wrong word heard | The sentence is at the top of the card, so he can fix the field before saving |
+| `data.csv` is open in Excel | "Not saved, close the file." What he entered stays on screen. |
+| The app stops while saving | The old file is safe. The new one is written separately, then swapped in. |
+
+Edit `data.csv` in VS Code, not Excel. Excel can change the date format and spoil Hindi text.
+
+## Other options I looked at
+
+- **View only, no saving.** Smallest, but my father could not use it himself.
+- **The browser's own speech tool.** Free and needs no key, but Sarvam is made for Indian languages and accepts a list of names.
+- **Sarvam Dictate.** One call instead of two, but its docs do not promise fixed fields.
+- **Sarvam's own chat model for the fields step.** It would need only one key. I chose Claude Sonnet instead. Only `agent.js` would change.
+- **One Claude call with fixed fields and no tools.** Less code and cheaper, but Claude could not ask for the names or fix a wrong field.
+- **The tool loop built into the Claude SDK.** It would hide the loop. I want to be able to show and explain each step.
+- **A database instead of CSV.** Safer if two people edit at once. Here one person uses it and the file is small.
+
+## How I will check it
+
+No made-up entries.
+- Work out two labourers' balances by hand from the register and compare them with the page.
+- Have my father speak entries that are already in the register. Compare the filled card with the register and write in the README how many were right.
+- Say "delete all entries" into the mic and check that `data.csv` has not changed.
+- Remove a labourer in a copy of the files. Check that `data.csv` has not changed and that their late entries are still in the confirm list.
+- Break a copy of a real row and check that it is shown with the right reason.
+
+## Build order
+
+1. Rules, balances, confirm list and bad rows, reading the CSV files
+2. Saving: the entry card, confirming, the All labourers tab, and adding or removing a labourer
+3. Voice: speech to text first, then the harness with the entry card, then the two labourer cards
+4. If time is left: a list of days with no entry for each labourer
+
+After step 2 the app is already useful, so if voice goes wrong there is still something that works.
+
+## Known limits
+
+- It cannot know about an entry nobody wrote. That is what happened with Sukhdev at Diwali. Step 4 would show days with no entry, but cannot tell "absent" from "forgotten".
+- To bring back someone who left, clear `left_on` in `labour.csv` by hand.
+- Changing a wage in `labour.csv` also changes old balances.
+- There is no login, so it must not be put online as it is. Anyone on the same Wi-Fi can open it while it is running.
+
+## To check with my father
+
+The design assumes the first answer in each line. If he says otherwise, the balance rule changes before any code is written.
+- The wage is per day, not per week.
+- Every bill or rent he pays is cut from wages, not given as help.
+- An advance is cut from the balance straight away, not in parts.
+- Nobody had an unsettled balance before the first entry.
+- He understands the signs without help: "?", the two arrows, and the line on the confirm screen.
