@@ -1,56 +1,106 @@
-// Records what he says, sends it to the server and gives the answer to onResult.
+// Listens to one sentence, shows the words while he speaks, and gives the filled card to onResult.
 //
-//   const { phase, level, error, start, stop } = useVoice(onResult);
+//   const { phase, levels, spoken, words, error, start, stop } = useVoice(onResult);
 //
-// phase: 'idle', 'listening' or 'working'
-// level: how loud it is right now, 0 to 1, for the animation
-// error: null, or a key in t('error'): voiceFailed, nothingHeard, micBlocked
+// phase:  'idle', 'listening', 'writing' (sound to words) or 'filling' (words to card)
+// levels: how loud the last moments were, each 0 to 1, for the moving bars
+// spoken: true once a voice was heard. Before that there is nothing to send.
+// words:  what was understood so far
+// error:  null, or a key in t('error'): voiceFailed, nothingHeard, micBlocked
 
 import { useEffect, useRef, useState } from 'react';
+import { openMicrophone } from './microphone.js';
 
+const SPEECH = 0.015; // louder than this counts as speaking. Raise it if noise is taken for a voice.
+const SPEECH_TICKS = 3; // this many tenths of a second of it, so one knock is not a voice
+const PAUSE_MS = 2500; // after he spoke, this much silence means he has finished
+const NO_VOICE_MS = 8000; // if he says nothing at all, stop
 const LONGEST_MS = 25_000; // Sarvam takes 30 seconds at most
-const SHORTEST_MS = 500; // a quick double tap has no sound in it, and Sarvam cannot read such a clip
-const WAIT_MS = 45_000; // longer than both timeouts on the server together
+const LIVE_MS = 1500; // time between two looks at what he said so far
+const WAIT_MS = 25_000; // longer than the timeouts on the server
+const FLAT = Array(24).fill(0);
 
 export function useVoice(onResult) {
   const [phase, setPhase] = useState('idle');
-  const [level, setLevel] = useState(0);
+  const [levels, setLevels] = useState(FLAT);
+  const [spoken, setSpoken] = useState(false);
+  const [words, setWords] = useState('');
   const [error, setError] = useState(null);
   const job = useRef(null); // while something is going on: an AbortController that can stop it
-  const recorder = useRef(null);
+  const microphone = useRef(null);
 
   async function start() {
     if (job.current) return; // a double tap must not record twice
     job.current = new AbortController();
     const { signal } = job.current;
     setError(null);
+    setWords('');
+    setSpoken(false);
 
     let answer = null;
     try {
-      const clip = await record(signal, setLevel, (newRecorder) => {
-        recorder.current = newRecorder;
-        setPhase('listening');
-      });
-      setPhase('working');
-      answer = await send(clip, signal);
+      const clip = await listen(signal);
+      setPhase('writing');
+      const { heard } = await ask('/api/speech', clip, signal);
+      if (!heard) throw new Error('nothingHeard');
+      setWords(heard);
+      setPhase('filling');
+      answer = await ask('/api/card', { heard }, signal);
     } catch (problem) {
       if (!signal.aborted) setError(errorKey(problem)); // if he left, there is nobody to tell
     }
     job.current = null;
     setPhase('idle');
-    setLevel(0);
+    setLevels(FLAT);
     if (answer) onResult(answer);
   }
 
-  function stop() {
-    if (recorder.current?.state === 'recording') recorder.current.stop();
+  // Records until he taps the button, stops talking, or takes too long. Gives back the clip.
+  async function listen(signal) {
+    let loudTicks = 0;
+    let startedAt = Date.now();
+    let lastLoud = startedAt;
+    const hasSpoken = () => loudTicks >= SPEECH_TICKS;
+
+    const mic = await openMicrophone((loudness) => {
+      setLevels((old) => [...old.slice(1), toLevel(loudness)]);
+      const now = Date.now();
+      if (loudness > SPEECH) {
+        loudTicks += 1;
+        lastLoud = now;
+      }
+      if (hasSpoken()) setSpoken(true);
+      const silence = now - lastLoud;
+      if (silence > (hasSpoken() ? PAUSE_MS : NO_VOICE_MS) || now - startedAt > LONGEST_MS) mic.stop();
+    });
+    startedAt = lastLoud = Date.now(); // again, because the browser may have asked him about the microphone first
+    microphone.current = mic;
+    signal.addEventListener('abort', mic.stop);
+    if (signal.aborted) mic.stop(); // he left while the browser was asking
+    setPhase('listening');
+
+    // The live words: what is recorded so far is sent again and again. If one try fails it does not
+    // matter, because the whole clip is sent at the end.
+    while (mic.isOn()) {
+      await Promise.race([mic.stopped, sleep(LIVE_MS)]);
+      if (!mic.isOn() || !hasSpoken()) continue;
+      const look = ask('/api/speech', mic.clip(), signal)
+        .then(({ heard }) => heard && mic.isOn() && setWords(heard))
+        .catch(() => {});
+      await Promise.race([mic.stopped, look]);
+    }
+
+    await mic.stopped;
+    signal.throwIfAborted();
+    if (!hasSpoken()) throw new Error('nothingHeard');
+    return mic.clip();
   }
 
   // Leaving this page stops everything. Switching to another app stops the recording,
   // but not a clip that is already on its way.
   useEffect(() => {
     const onHide = () => {
-      if (document.hidden && recorder.current?.state === 'recording') job.current?.abort();
+      if (document.hidden && microphone.current?.isOn()) job.current?.abort();
     };
     document.addEventListener('visibilitychange', onHide);
     return () => {
@@ -59,73 +109,33 @@ export function useVoice(onResult) {
     };
   }, []);
 
-  return { phase, level, error, start, stop };
+  return { phase, levels, spoken, words, error, start, stop: () => microphone.current?.stop() };
 }
 
-// Records until stop, 25 seconds or abort, and gives back the clip.
-// However it ends, the microphone is switched off.
-async function record(signal, onLevel, onStart) {
-  // On a plain http page mediaDevices is missing. Then this line throws, and he sees voiceFailed.
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  try {
-    signal.throwIfAborted(); // he left while the browser was still asking for the microphone
-    const recorder = new MediaRecorder(stream);
-    const parts = [];
-    recorder.ondataavailable = (event) => parts.push(event.data);
-    const stopped = new Promise((resolve, reject) => {
-      recorder.onstop = resolve;
-      recorder.onerror = (event) => reject(event.error);
-    });
-
-    recorder.start();
-    const startedAt = Date.now();
-    const stopNow = () => recorder.state === 'recording' && recorder.stop();
-    signal.addEventListener('abort', stopNow);
-    const limit = setTimeout(stopNow, LONGEST_MS);
-    watchLevel(recorder, onLevel);
-    onStart(recorder);
-
-    await stopped;
-    clearTimeout(limit);
-    signal.throwIfAborted();
-    if (Date.now() - startedAt < SHORTEST_MS) throw new Error('nothingHeard');
-    return new Blob(parts, { type: recorder.mimeType });
-  } finally {
-    stream.getTracks().forEach((track) => track.stop());
-  }
+// The ear hears loudness in decibels, so the bars use them too. Silence is near 0, a loud voice near 1.
+function toLevel(loudness) {
+  const decibels = 20 * Math.log10(loudness + 0.0001);
+  return Math.min(1, Math.max(0, (decibels + 50) / 38));
 }
 
-// Tells onLevel how loud it is, ten times a second, until the recorder stops.
-function watchLevel(recorder, onLevel) {
-  const sound = new AudioContext();
-  const analyser = sound.createAnalyser();
-  sound.createMediaStreamSource(recorder.stream).connect(analyser);
-  const samples = new Float32Array(analyser.fftSize);
-
-  const timer = setInterval(() => {
-    analyser.getFloatTimeDomainData(samples);
-    const loudness = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
-    onLevel(Math.min(1, loudness * 5)); // speech is far below 1, so it is made bigger. 5 is a guess.
-  }, 100);
-
-  recorder.addEventListener('stop', () => {
-    clearInterval(timer);
-    sound.close();
-  });
-}
-
+// Sends a clip or an object to our server and gives back its answer.
 // There is no check for "offline" here. With the phone on a USB cable, the server can be
 // reached even when the phone says it is offline. If it really is offline, fetch throws.
-async function send(clip, signal) {
-  const response = await fetch('/api/voice', {
+async function ask(address, body, signal) {
+  const isClip = body instanceof Blob;
+  const response = await fetch(address, {
     method: 'POST',
-    headers: { 'Content-Type': clip.type },
-    body: clip,
+    headers: { 'Content-Type': isClip ? body.type : 'application/json' },
+    body: isClip ? body : JSON.stringify(body),
     signal: AbortSignal.any([signal, AbortSignal.timeout(WAIT_MS)]),
   });
   const answer = await response.json();
   if (!response.ok) throw new Error(answer.error);
   return answer;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function errorKey(problem) {

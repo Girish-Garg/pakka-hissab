@@ -1,34 +1,38 @@
-// POST /api/voice. A voice clip comes in, and a filled card goes back to the page. Saves nothing.
+// The two voice addresses. Neither of them saves anything.
+// POST /api/speech   a voice clip comes in, his words go back. Also used while he is still speaking.
+// POST /api/card     his words come in, a filled card goes back.
 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHisaab } from 'shared/hisaab.js';
-import { today } from 'shared/text.js';
+import { clean, today } from 'shared/text.js';
 import { fillCard } from './agent.js';
 import { readRows } from './csv.js';
 import { speechToText } from './speech.js';
 
 const FOLDER = process.env.DATA_FOLDER ?? fileURLToPath(new URL('..', import.meta.url));
 const KEYS = ['SARVAM_API_KEY', 'ANTHROPIC_API_KEY'];
+const MAX_LETTERS = 1000; // 25 seconds of speech is far less
 
-export async function voice(req, res) {
-  let names;
-  let heard;
+export async function speech(req, res) {
   try {
-    const missing = KEYS.find((key) => !process.env[key]);
-    if (missing) throw new Error(`${missing} is not in .env`);
-    if (!req.body?.length) return res.status(422).json({ error: 'nothingHeard' });
-    names = readNames();
-    heard = await speechToText(req.body, req.headers['content-type'], names.forEntry);
+    needKey('SARVAM_API_KEY');
+    const hasSound = req.body?.length > 0;
+    const heard = hasSound ? await speechToText(req.body, req.headers['content-type'], readNames().forEntry) : '';
+    res.json({ heard }); // '' if there were no words in it
   } catch (error) {
     console.error('Voice, speech step failed:', reason(error));
-    return res.status(502).json({ error: 'voiceFailed' });
+    res.status(502).json({ error: 'voiceFailed' });
   }
-  if (!heard) return res.status(422).json({ error: 'nothingHeard' });
+}
 
+export async function card(req, res) {
+  const heard = clean(req.body?.heard).slice(0, MAX_LETTERS);
+  if (!heard) return res.status(400).json({ error: 'nothingHeard' });
+  console.log(`Voice, heard: ${heard}`);
   try {
-    const card = await fillCard({ sentence: heard, today: today(), names });
-    res.json({ heard, ...card });
+    needKey('ANTHROPIC_API_KEY');
+    res.json({ heard, ...(await fillCard({ sentence: heard, today: today(), names: readNames() })) });
   } catch (error) {
     console.error('Voice, card step failed:', reason(error));
     // The page opens the entry card with his sentence and today's date. Nobody knows here if he
@@ -46,6 +50,10 @@ function readNames() {
     toRemove: people.filter((p) => !p.leftOn).map((p) => p.name),
     taken: labourRows.map((row) => row.labourer), // everyone ever, so a new name cannot be used twice
   };
+}
+
+function needKey(key) {
+  if (!process.env[key]) throw new Error(`${key} is not in .env`);
 }
 
 // What went wrong, for the server log. An error message can repeat a key, so keys are cut out.

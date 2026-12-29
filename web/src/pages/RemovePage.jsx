@@ -38,7 +38,7 @@ export default function RemovePage() {
         </>
       }
     >
-      {voice?.heard && <div className="mb-4 w-full short:mb-2"><Heard text={voice.heard} moreThanOne={voice.moreThanOne} /></div>}
+      {voice?.heard && <div className="mb-4 w-full short:mb-2"><Heard voice={voice} /></div>}
       <Face face={person.face} left className="size-32 animate-turn-grey low:size-21 short:size-15" />
       <h2 className="mt-3.5 text-[26px] font-bold wrap-anywhere low:mt-1.5">{name}</h2>
       <strong className="mt-6 text-4xl low:mt-2.5">{t('leftJob')}</strong>

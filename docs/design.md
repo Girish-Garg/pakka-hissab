@@ -31,12 +31,13 @@ One repo with three parts (npm workspaces). Every code file is under 300 lines a
 | | `csv.js` | Reads and saves the two CSV files |
 | | `speech.js` | One call to Sarvam: voice clip in, Hindi text out |
 | | `agent.js` | The harness around Claude: the tools it may use, and the loop that runs them. Never opens a file. |
-| | `voice.js` | Joins the two: voice clip in, filled card out |
+| | `voice.js` | The two voice addresses: clip in, words out, and words in, card out |
 | `web/src/` | `pages/` | One file per page |
 | | `components/` | The parts pages share: buttons, faces, chips, the frame of a page |
 | | `HisaabContext.jsx` | What every page shares: the hisaab, the language, and `save()` |
 | | `phoneStore.js` | The copy kept on the phone |
-| | `useVoice.js` | Recording and sending his voice |
+| | `microphone.js` | Recording, and how loud it is |
+| | `useVoice.js` | The steps of a voice entry: listen, show the words, get the card |
 | | `words.js` | Every word on the page, in Hindi and English |
 | | `motion.css` | Every movement and how long it takes |
 | `web/public/` | `sw.js` | Lets the app open with no connection |
@@ -48,7 +49,8 @@ Packages: `express` for the server, `papaparse` for CSV, `@anthropic-ai/sdk` for
 | Route | What it does |
 |---|---|
 | `POST /api/sync` | Takes the changes waiting on the phone, saves each one that is fine, and returns the rows of both files and any change it refused. With no changes it only returns the rows. |
-| `POST /api/voice` | Takes a voice clip and returns which card to open and its fields. Saves nothing. |
+| `POST /api/speech` | Takes a voice clip and returns the words in it. Also used while he is still speaking. Saves nothing. |
+| `POST /api/card` | Takes the words and returns which card to open and its fields. Saves nothing. |
 
 ## Data flow
 
@@ -149,8 +151,10 @@ An opening quote that is never closed is different. It would swallow every row a
 
 ```
 tap mic, speak one entry
-  -> page sends the clip to our server
-  -> Sarvam saaras:v4 turns speech into Hindi text
+  -> once a voice is heard, the recording so far is sent again and again,
+     and the words appear on the page
+  -> he taps "I have finished", or is quiet for 2.5 seconds
+  -> the whole clip is sent, and Sarvam saaras:v4 turns it into Hindi text
   -> Claude Sonnet, inside the harness, picks the right card and fills it
   -> that card pops up: entry, new labourer, or remove labourer
   -> he changes a field if needed, then taps the button
@@ -158,6 +162,10 @@ tap mic, speak one entry
 ```
 
 **Speech to text.** `POST https://api.sarvam.ai/speech-to-text` with `model=saaras:v4`, `mode=transcribe` and `language_code=hi-IN`. This mode writes numbers as digits. The labourers' names are sent as `keyterms` so they are recognised more often. Sarvam takes at most 50 of them, so with more labourers only the first 50 are sent. One request can be at most 30 seconds long, so recording stops at 25.
+
+**Listening.** The button stays off until a voice was heard for 0.3 seconds, so an empty recording is never sent. If nothing is heard for 8 seconds, the page says so. How loud counts as a voice, and how long a pause means he has finished, are two numbers at the top of `useVoice.js`. In a noisy place the pause may not be noticed, and then he taps the button.
+
+**Live words.** They are only to show him that the app hears him. They can be wrong at first, because half a sentence is harder to understand. The card is always filled from the whole clip.
 
 **Text to fields.** Claude (`claude-sonnet-5-6`, low effort) works inside the harness described below. It starts with only the sentence and today's date. It fills the card and is not a conversation.
 
@@ -175,7 +183,7 @@ Rules for this step:
 
 **What voice needs.** Internet, and the computer, because the two API keys must stay on the server. Away from the computer he types instead.
 
-**Cost.** Speech is ₹0.49 per minute and new accounts get ₹100 of free credit. By my estimate a 10-second entry costs about ₹0.08 for speech, plus about one US cent for Claude Sonnet ($2 per million tokens in, $10 out), because the harness usually needs two rounds.
+**Cost.** Speech is ₹0.49 per minute and new accounts get ₹100 of free credit. The live words send the recording several times, so by my estimate a 10-second entry costs about ₹0.40 for speech (₹0.08 without them), plus about one US cent for Claude Sonnet ($2 per million tokens in, $10 out), because the harness usually needs two rounds.
 
 **Privacy.** The voice clip and the labourers' names go to Sarvam. The sentence and the names go to Anthropic, which runs Claude. Wages, balances and saved entries go to neither. The app does not keep the audio. The Sarvam pages I checked do not say how long they keep it.
 
@@ -238,7 +246,7 @@ My father should be able to use it by looking, with very little reading. Each la
 |---|---|
 | Home | The total he owes, one yellow bar with the number of entries to confirm, the labourers, and three buttons: type, speak, all labourers. A quiet grey line shows how many entries are still only on the phone. |
 | Confirm | One entry at a time, with a line from the day it happened to the day it was written. Two buttons: change, or correct. |
-| Speak | A mic and three reminders: who, how much, which day |
+| Speak | A mic, moving sound bars, his words as they are understood, and three reminders: who, how much, which day |
 | Entry card | Described above |
 | All labourers | Everyone who works there now, then those who left, in grey with the date they left. The New labourer button is here. |
 | One labourer | The balance, a bar for earned and a bar for given, their entries, and a button to remove them. For someone who left, it can only be read. |
@@ -262,7 +270,7 @@ My father should be able to use it by looking, with very little reading. Each la
 | Saving | The button becomes a tick, the card drops away, the total counts to the new number |
 | Confirming | A pile of cards. Correct goes out to the right, later goes to the back, the next one comes forward. |
 | Moving between pages | Going in comes from the right, going back from the left |
-| Speaking | Rings grow with his voice. A grey card shows while it is being worked out, then the fields fill in one after another. |
+| Speaking | Rings and bars move with his voice. Then a grey card comes up with his sentence on it, and the title says which step it is on. Then the fields fill in one after another. |
 | Not saved | A red line slides in and the button shakes |
 | Removing a labourer | The face loses its colour |
 
@@ -274,10 +282,10 @@ Nothing takes longer than 0.7 seconds, except waiting. The entry is saved before
 |---|---|
 | No internet, or the computer is off | Everything except voice works. New entries wait on the phone, and home shows how many. |
 | Voice, with no internet, no Sarvam key, or Sarvam down | "Voice is not working, please type it." The empty card still opens. |
-| Claude fails, or stops without an accepted card | The card opens with only the sentence and today's date, and he fills in the rest |
+| Claude fails, or no card fits the sentence | The card opens with only the sentence and today's date, and a line asks him to fill in the rest |
 | Credit is used up on either account | Same as above, and the server log gives the reason |
 | Mic permission refused | A line saying how to allow it |
-| Nothing was heard | "Did not hear anything, try again." |
+| Nothing was heard for 8 seconds | "Did not hear anything, try again." Nothing is sent. |
 | Wrong word heard | The sentence is at the top of the card, so he can fix the field before saving |
 | `data.csv` is open in Excel | A message to close the file. The entry waits on the phone and goes in once the file is closed. |
 | The answer from the server is lost | The phone sends the same change again. The server sees it is already saved and does not add it twice. |

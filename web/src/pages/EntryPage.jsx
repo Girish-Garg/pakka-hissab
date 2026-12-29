@@ -58,7 +58,7 @@ export default function EntryPage() {
       }
     >
       <OneByOne play={isSpoken}>
-        {isSpoken && <Heard text={state.heard} moreThanOne={state.moreThanOne} />}
+        {isSpoken && <Heard voice={state} />}
         <FacePicker
           label={t('who')}
           options={people.map((p) => ({ value: p.name, name: p.name, face: p.face, left: Boolean(p.leftOn) }))}

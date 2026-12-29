@@ -1,11 +1,12 @@
-// The shape of the entry card, shown while the app works out what he said.
+// The shape of the entry card, shown while the app works out what he said. words is what it heard so far.
 
+import Heard from './Heard.jsx';
 import Skeleton from './Skeleton.jsx';
 
-export default function EntrySkeleton() {
+export default function EntrySkeleton({ words }) {
   return (
     <>
-      <Skeleton className="h-13 rounded-[18px]" />
+      {words ? <Heard voice={{ heard: words }} /> : <Skeleton className="h-13 rounded-[18px]" />}
       <div className="flex gap-1.5 overflow-hidden p-1.5">
         {[1, 2, 3, 4, 5, 6].map((n) => (
           <span key={n} className="flex w-18 shrink-0 flex-col items-center gap-2">

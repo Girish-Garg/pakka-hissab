@@ -22,6 +22,7 @@
 
   /* Waiting */
   --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-dot: dot 1s ease-in-out infinite;
 
   /* Answers to a tap */
   --animate-tick: tick 260ms ease-out;
@@ -40,6 +41,7 @@
 @keyframes pop { from { transform: scale(0.6); opacity: 0; } }
 @keyframes fill-in { from { transform: translateY(8px); opacity: 0; } }
 @keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; transform: translateY(-4px); } }
 @keyframes tick { from { stroke-dashoffset: 30; } to { stroke-dashoffset: 0; } }
 @keyframes message { from { transform: translateY(-100%); } }
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }

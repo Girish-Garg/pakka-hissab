@@ -34,7 +34,7 @@ export default function NewLabourerPage() {
       }
     >
       <OneByOne play={Boolean(voice?.heard)}>
-        {voice?.heard && <Heard text={voice.heard} moreThanOne={voice.moreThanOne} />}
+        {voice?.heard && <Heard voice={voice} />}
         <FacePicker label={t('pickFace')} options={FACES} chosen={card.face} onPick={set('face')} />
         <label className="block text-soft">
           {t('name')}

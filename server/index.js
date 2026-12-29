@@ -7,7 +7,7 @@ import express from 'express';
 import { alreadySaved, changeProblem, findRow } from 'shared/changes.js';
 import { clean } from 'shared/text.js';
 import { readRows, addRow, changeRow } from './csv.js';
-import { voice } from './voice.js';
+import { speech, card } from './voice.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const { PORT = 3000, DATA_FOLDER = ROOT } = process.env; // both can be changed, to test on copies
@@ -37,7 +37,8 @@ app.post('/api/sync', (req, res) => {
   res.json({ ...readData(), refused });
 });
 
-app.post('/api/voice', express.raw({ type: 'audio/*', limit: '5mb' }), voice);
+app.post('/api/speech', express.raw({ type: 'audio/*', limit: '5mb' }), speech);
+app.post('/api/card', card);
 
 app.use('/api', (req, res) => {
   res.status(404).json({ error: 'server', detail: `No such address: ${req.originalUrl}` });
