@@ -1,7 +1,9 @@
 // Reads and saves the CSV files. Knows nothing about wages or balances.
 
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { basename } from 'node:path';
 import Papa from 'papaparse';
+import { clean } from 'shared/text.js';
 
 // The rows as objects, like { line: 2, labourer: '...', wage: '...' }.
 export function readRows(file) {
@@ -17,6 +19,7 @@ export function readRows(file) {
 
 export function addRow(file, values) {
   const table = readTable(file);
+  checkColumns(file, table[0].map(clean), values);
   table.push(table[0].map((name) => values[clean(name)] ?? ''));
   saveTable(file, table);
 }
@@ -25,16 +28,17 @@ export function addRow(file, values) {
 export function changeRow(file, line, values) {
   const table = readTable(file);
   const header = table[0].map(clean);
+  checkColumns(file, header, values);
   for (const [name, value] of Object.entries(values)) {
     table[line - 1][header.indexOf(name)] = value;
   }
   saveTable(file, table);
 }
 
-// One line of text, with the same letter always stored the same way.
-// Without normalize(), two phones can type the same Hindi name differently.
-export function clean(value) {
-  return String(value ?? '').replace(/\s+/g, ' ').trim().normalize();
+// Without this, a value whose column was deleted from the file would be lost without a word.
+function checkColumns(file, header, values) {
+  const missing = Object.keys(values).find((column) => !header.includes(column));
+  if (missing) throw new Error(`${basename(file)}: the column ${missing} is missing`);
 }
 
 // The whole file as a list of rows, each row a list of cells. Row 0 is the header.
@@ -42,7 +46,7 @@ function readTable(file) {
   const { data, errors } = Papa.parse(readFileSync(file, 'utf8'));
   // An unclosed " would swallow all the rows after it, so stop and say so.
   const quote = errors.find((e) => e.type === 'Quotes');
-  if (quote) throw new Error(`${file}: a " is not closed properly near line ${quote.row + 1}`);
+  if (quote) throw new Error(`${basename(file)}: a " is not closed properly near line ${quote.row + 1}`);
   return data;
 }
 

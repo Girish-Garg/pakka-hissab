@@ -1,12 +1,13 @@
 {
   "name": "pakka-hissab",
   "private": true,
-  "type": "module",
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
   "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^5.3.0",
-    "papaparse": "^5.7.2"
+    "start": "npm run build --workspace web && npm start --workspace server",
+    "dev": "npm run dev --workspace web"
   }
 }

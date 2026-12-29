@@ -1,9 +1,10 @@
-// All the rules of the hisaab. This file never opens a file or uses the internet.
+// All the rules of the hisaab. This file never opens a file or uses the internet,
+// so the phone can run it offline and the server can run it too.
 // It gets rows, and gives back balances, entries to confirm, and bad rows.
 
 export const LATE_DAYS = 2; // written this many days late (or more) = confirm it
 const TYPES = ['work', 'payment', 'advance', 'bill'];
-const FACES = 6; // pictures in public/faces
+const FACES = 6; // pictures in web/public/faces
 
 export function buildHisaab(labourRows, entryRows, today) {
   const people = [];
